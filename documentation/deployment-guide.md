@@ -1,12 +1,43 @@
-# YORVIQUE — Deployment Guide (Cloudflare Pages + Cloudinary + KV)
+# YORVIQUE — Deployment Guide (Cloudflare Pages + Cloudinary + D1 + KV)
 
-This guide walks you through deploying YORVIQUE using **completely free services that do NOT require a credit card**:
+This guide walks you through deploying YORVIQUE — a temporary, account-free
+image-sharing PWA — using **completely free services that do NOT require a
+credit card**:
 
 - **Cloudflare Pages** — hosts the static site and runs the worker (free, no card)
-- **Cloudflare KV** — stores a tiny metadata index that maps shareable IDs to Cloudinary files (free, no card)
-- **Cloudinary** — stores the actual uploaded files (free 25 GB storage + 25 GB bandwidth/month, no card)
+- **Cloudflare D1** — the source of truth for image records, expiration timestamps, and deletion lifecycle (free, no card)
+- **Cloudflare KV** — kept as a legacy read fallback for any pre-migration uploads (free, no card)
+- **Cloudflare Workers** — a separate tiny cleanup Worker with a cron trigger that deletes expired images from Cloudinary (free, no card)
+- **Cloudinary** — stores the actual image bytes; expired assets are deleted on schedule (free 25 GB storage + 25 GB bandwidth/month, no card)
 
 Total cost: **$0**. No card on file anywhere.
+
+> The **interactive, step-by-step** version of this setup is delivered in the
+> chat with your assistant — one action at a time, with confirmation between
+> external steps. This document is the reference manual.
+
+---
+
+## Architecture at a glance
+
+```
+Browser ──POST /api/upload──> Pages Worker (_worker.js)
+                                │  validates image (magic bytes)
+                                │  uploads to Cloudinary (signed)
+                                │  writes D1 row (id, expires_at, …)
+                                └─ returns /i/<id> link
+
+Visitor ──GET /i/<id>──> Pages Worker
+                                │  reads D1 row
+                                │  if expired → 410 Gone (immediate)
+                                │  else streams EXIF-stripped image from Cloudinary
+
+Cleanup Worker (cron, every 5 min)
+        └──POST /_api/cleanup──> Pages Worker (secret-protected)
+                                    │  SELECTs expired-pending rows from D1
+                                    │  calls Cloudinary destroy for each
+                                    │  UPDATEs D1 status → deleted
+```
 
 ---
 
@@ -14,303 +45,170 @@ Total cost: **$0**. No card on file anywhere.
 
 - A Cloudflare account (free).
 - A Cloudinary account (free).
-- A GitHub repository containing this project (or a way to upload the project directly).
+- A GitHub repository containing this project.
 
 ---
 
-## Step 1 — Create a Cloudinary account and grab your credentials
+## Step 1 — Cloudinary credentials
 
-1. Go to https://cloudinary.com/users/register_free and sign up.
-2. Once logged in, you'll land on the Cloudinary dashboard. At the top of the page you'll see three values:
+1. Sign up at https://cloudinary.com/users/register_free.
+2. On the dashboard, copy the three values at the top:
 
    ```
-   Cloud name:        dwxyz1234          ← copy this
-   API key:           123456789012345    ← copy this
-   API secret:        ••••••••••••       ← click "Reveal", then copy this
+   Cloud name:        dwxyz1234
+   API key:           123456789012345
+   API secret:        ••••••••••••
    ```
 
-3. **Write these three values down** — you'll paste them into Cloudflare in Step 5.
-4. You do NOT need to do anything else in Cloudinary. No bucket creation, no upload preset, no configuration. The default settings work perfectly.
-
-> **Security note:** Your API secret is a secret. Never share it with anyone, never commit it to git, never paste it into a chat. You'll only paste it into the Cloudflare Pages environment variables (marked as "Secret" type) in Step 5.
+Keep these handy for Step 5. **Never put the API secret in any source file.**
 
 ---
 
-## Step 2 — Create the Cloudflare KV namespace
+## Step 2 — Create the D1 database + run the migration
 
-1. Log in to the Cloudflare dashboard → https://dash.cloudflare.com
-2. In the left sidebar, click **Workers & Pages**.
-3. Click the **KV** sub-tab (or look for "KV namespaces" in the sidebar).
-4. Click **Create a namespace**.
-5. **Namespace name:** type `YORVIQUE_META` (or any name you like — the name is just a label)
-6. Click **Add** (or **Create**).
+```bash
+npx wrangler d1 create yorvique
+```
 
-You should now see your new KV namespace in the list. Note the name — you'll bind it to your Pages project in Step 4.
+Copy the `database_id` it prints. Then run the schema migration:
 
-> **No credit card required** for KV. The free tier gives you 1 GB storage + 100,000 reads/day + 1,000 writes/day, which is plenty for a personal file-sharing tool (1,000 writes/day = 1,000 uploads/day).
+```bash
+npx wrangler d1 execute yorvique --remote --file=migrations/0001_init.sql
+```
+
+(Use `--local` instead of `--remote` if you want a local dev database.)
+
+This creates the `images` table (id, public_id, filename, content_type, size,
+uploaded_at, expires_at, deletion_status, deleted_at, deletion_attempts,
+last_deletion_error) plus the cleanup index.
 
 ---
 
-## Step 3 — Create the Cloudflare Pages project
+## Step 3 — Connect the repo to Cloudflare Pages
 
-1. In the Cloudflare dashboard, go to **Workers & Pages**.
-2. Click **Create application** → **Pages**.
-3. Connect your GitHub repository (or upload the project as a direct upload).
-4. Set the project name to `yorvique` (or any name you like).
-5. **Build settings:**
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+2. Select your YORVIQUE repo.
+3. Build settings:
    - Framework preset: **None**
-   - Build command: *(leave empty — files are already built)*
-   - Build output directory: `/` (the project root — just a forward slash)
-6. Click **Save and Deploy**.
-
-Cloudflare will deploy the static files and detect `_worker.js` at the project root, automatically using it as the Pages Function in advanced mode with `env.ASSETS` bound to your static assets.
-
-> At this point the site loads, but uploads will return 503 because we haven't added the Cloudinary credentials or KV binding yet. That's expected — continue to Steps 4 and 5.
+   - Build command: *(leave empty)*
+   - Build output directory: `/`
+4. **Save and Deploy**. The site will load, but uploads will fail until the
+   bindings and env vars are set (next steps).
 
 ---
 
-## Step 4 — Bind the KV namespace to the Pages project
+## Step 4 — Bind D1 + KV to the Pages project
 
-1. In the Pages project, go to **Settings** → **Functions** (or **Settings → Bindings**, depending on the dashboard version).
-2. Scroll down to **KV namespace bindings**.
-3. Click **Add binding**.
-4. Configure:
-   - **Variable name:** `YORVIQUE_META` ← **MUST MATCH EXACTLY** (uppercase, underscore, no spaces)
-   - **KV namespace:** select `YORVIQUE_META` (the namespace you created in Step 2)
-5. Click **Save**.
-6. Do this for both the **Production** and **Preview** environments (tabs at the top of the Settings page).
+In your Pages project → **Settings** → **Functions** (or **Bindings**):
 
-> ⚠️ **CRITICAL:** The variable name must be exactly `YORVIQUE_META` — that's what the `_worker.js` code looks for. If you spell it differently (e.g. `YORVIQUE` or `yorvique_meta`), uploads will still return 503.
+1. **D1 database bindings** → **Add binding**:
+   - Variable name: `DB`
+   - D1 database: `yorvique`
+2. **KV namespace bindings** → **Add binding** (for legacy fallback):
+   - Variable name: `YORVIQUE_META`
+   - KV namespace: select your existing one (or create `YORVIQUE_META`).
+
+Apply to both **Production** and **Preview**.
 
 ---
 
-## Step 5 — Set the Cloudinary environment variables
+## Step 5 — Environment variables and secrets
 
-1. In the Pages project, go to **Settings** → **Environment variables**.
-2. Add three variables (click **Add variable** for each):
+In **Settings** → **Environment variables**, add:
 
-   | Type | Name | Value | Encryption |
-   |---|---|---|---|
-   | Plain text | `CLOUDINARY_CLOUD_NAME` | (your Cloudinary cloud name, e.g. `dwxyz1234`) | — |
-   | Plain text | `CLOUDINARY_API_KEY` | (your Cloudinary API key, e.g. `123456789012345`) | — |
-   | **Secret** | `CLOUDINARY_API_SECRET` | (your Cloudinary API secret) | **Encrypted** |
-
-   > For `CLOUDINARY_API_SECRET`, click the **Encrypt** toggle so it's stored as a secret — Cloudflare hides the value from the dashboard after you save it.
-
-3. Do this for both the **Production** and **Preview** environments.
-4. Click **Save**.
-
-### (Optional) Additional environment variables
-
-While you're here, you can also add these optional variables:
-
-| Variable | Default | Purpose |
+| Type | Name | Value |
 |---|---|---|
-| `MAX_FILE_SIZE_MB` | `100` | Max upload size in MiB. Cloudinary's free tier supports up to ~100 MB per file. If you change this, also update `STORAGE.maxFileSizeBytes` in `config/brand-config.js`. |
-| `UPLOAD_RATE_LIMIT_PER_H` | `60` | Best-effort per-IP upload limit per hour. |
-| `ALLOWED_ORIGIN` | `*` | CORS origin. Set to your exact domain (e.g. `https://yorvique.pages.dev`) to lock down. |
+| Plain text | `CLOUDINARY_CLOUD_NAME` | your cloud name |
+| Plain text | `CLOUDINARY_API_KEY` | your API key |
+| **Secret** | `CLOUDINARY_API_SECRET` | your API secret (encrypted) |
+| **Secret** | `CRON_SECRET` | any long random string (e.g. `openssl rand -hex 32`) — **write this down**, the cleanup Worker needs the same value |
+| Plain text | `MAX_FILE_SIZE_MB` | `25` |
+| Plain text | `UPLOAD_RATE_LIMIT_PER_H` | `60` |
+| Plain text | `ALLOWED_ORIGIN` | `*` |
+
+Apply to both Production and Preview. **Save.**
 
 ---
 
-## Step 6 — Trigger a new deployment
+## Step 6 — Redeploy Pages
 
-Bindings and environment variables only take effect on **new deployments**. The current live deployment doesn't know about them yet.
-
-1. In your Pages project, click the **Deployments** tab at the top.
-2. Find your most recent deployment (at the top of the list).
-3. Click the **`⋯`** (three dots) on the right side of that deployment.
-4. Click **Retry deployment**.
-5. Wait ~30 seconds for it to finish.
-
-Alternatively, just push any commit to your GitHub repo — that triggers a new deployment automatically.
+Bindings and env vars only take effect on a new deployment:
+**Deployments** → latest → **⋯** → **Retry deployment**.
 
 ---
 
-## Step 7 — Test the upload flow
+## Step 7 — Deploy the cleanup Worker
 
-1. Open the deployed site (e.g. `https://yorvique.pages.dev` or your custom domain).
-2. Drag a small file (e.g. a PNG or PDF) onto the upload card.
-3. Click **Make the link**.
-4. Wait for the upload to complete — you should see real upload progress (e.g. "Uploading… 47%").
-5. On success, a shareable URL is displayed with a copy button. The URL looks like `https://yorvique.pages.dev/d/AbCdEfGhIjKlMnOpQrSt`.
-6. Click **Open** — the file should download (or preview, if it's an image/PDF).
-7. Open the link on your phone or send it to a friend — it should still work.
-
-If you still see a 503 error after redeploying, scroll down to the troubleshooting section.
-
----
-
-## Step 8 — (Optional) Add a custom domain
-
-1. In the Pages project, go to **Custom domains**.
-2. Click **Set up a custom domain**.
-3. Enter your domain (e.g. `yorvique.example.com`).
-4. Cloudflare will guide you through the DNS setup. If your domain is already on Cloudflare, the DNS record is added automatically.
-
-Once the custom domain is active, HTTPS is provisioned automatically and the PWA will be installable from that domain.
-
----
-
-## Step 9 — (Optional) Lock down CORS
-
-If you're only serving YORVIQUE from a single domain, set `ALLOWED_ORIGIN` to your exact origin:
-
-```
-ALLOWED_ORIGIN=https://yorvique.example.com
+```bash
+cd cleanup-worker
+npx wrangler deploy
 ```
 
-This prevents other websites from making cross-origin upload requests to your worker.
+Then set its two values:
+
+```bash
+npx wrangler secret put CRON_SECRET
+# paste the SAME value you used for the Pages project
+
+# Set the Pages URL (use your real Pages domain):
+npx wrangler deploy --var YORVIQUE_BASE_URL:https://yorvique.pages.dev
+```
+
+The cron trigger (`*/5 * * * *`) is configured in `cleanup-worker/wrangler.toml`
+and wakes the Pages worker every 5 minutes.
 
 ---
 
-## Step 10 — (Optional) Auto-expire old uploads
+## Step 8 — Verify
 
-By default, YORVIQUE keeps uploads **forever**. If you want files to auto-delete after N days to stay within Cloudinary's 25 GB free-tier storage limit (or for privacy), you can set up an expiration rule:
+Open your site and check:
 
-### Option A — Cloudinary's "Auto-delete" feature
-
-1. In Cloudinary, go to **Settings → Upload**.
-2. Scroll down to **Auto-deletion**.
-3. Enable it and set the number of days (e.g. 30).
-4. Save.
-
-After N days, files are automatically deleted from Cloudinary. The KV metadata entry will remain (orphaned), and any subsequent visit to the shareable link will return a clean `404 File not found or expired.` — which is the desired behaviour.
-
-### Option B — Manual cleanup via Cloudinary dashboard
-
-1. In Cloudinary, go to **Media Library**.
-2. Filter by files starting with `yorvique_`.
-3. Select and delete as needed.
-
-YORVIQUE gracefully handles missing files — the download link returns `404 File not found or expired.` and the UI shows a clean error message.
-
-> If you enable auto-expiration, you may want to mention it in `privacy.html` and `terms.html` so users know.
+- [ ] Homepage shows "Your images. Your links. Your way."
+- [ ] The expiry picker offers 30 min (default), 1 hour, 6 hours, and a disabled "Never".
+- [ ] Uploading a JPG/PNG/WEBP/GIF produces a `/i/<id>` link.
+- [ ] Uploading a text file or a non-image is rejected with a friendly message.
+- [ ] Opening the `/i/<id>` link shows the image directly (inline).
+- [ ] The share button opens the native share sheet where supported; otherwise copies the link.
+- [ ] After the chosen duration, the `/i/<id>` link returns 410 Gone.
+- [ ] Within ~5 minutes of expiry, the cleanup Worker deletes the image from Cloudinary (verify in Cloudinary → Media Library that the asset is gone; or check D1: `SELECT id, deletion_status, deleted_at FROM images`).
+- [ ] Installing the PWA and using "Share to YORVIQUE" from another app works on Android/Chrome OS (iOS Safari does not support incoming Web Share Target — the file picker is the fallback there).
 
 ---
 
-## Step 11 — (Optional) Enable Cloudflare Rate Limiting
+## Manual cleanup trigger (testing)
 
-The worker has a best-effort per-IP rate limit, but for stronger protection:
+To run a cleanup pass on demand without waiting for the cron:
 
-1. Go to **Security → WAF → Rate limiting rules**.
-2. Create a rule:
-   - **If** the URI path equals `/api/upload`
-   - **And** the request method is `POST`
-   - **Then** skip to the next phase, but only allow 10 requests per minute per IP.
-3. Save.
+```bash
+curl -X POST https://yorvique.pages.dev/_api/cleanup \
+  -H "X-Cron-Secret: YOUR_CRON_SECRET"
+```
 
----
-
-## Verifying the deployment
-
-Run through this checklist:
-
-- [ ] Visiting `https://<your-domain>/` shows the YORVIQUE homepage.
-- [ ] The YORVIQUE logo appears in the header and footer.
-- [ ] Dragging a file onto the upload card shows the file name, size, and type.
-- [ ] Clicking **Make the link** uploads the file and shows real progress.
-- [ ] On success, a shareable URL is displayed with a copy button.
-- [ ] Clicking **Open** downloads/previews the file in a new tab.
-- [ ] Opening the link on another device also downloads the file.
-- [ ] Visiting `/manifest.json` returns valid JSON with `name: "YORVIQUE"`.
-- [ ] Visiting `/service-worker.js` returns the SW source.
-- [ ] The browser shows an install icon in the address bar (Chrome/Edge desktop) or "Install app" in the menu (Android Chrome).
-- [ ] After installing, the app opens in its own window with the YORVIQUE icon.
-- [ ] Going offline and reloading the homepage still shows the app shell.
-- [ ] The footer shows: "© 2026 YORVIQUE. All rights reserved. | developed by WebSolutionsSA" with WebSolutionsSA linking to https://websolutionssa.pages.dev/ in a new tab.
-- [ ] Clicking "Give a Dankiie" in the header and footer does nothing (while `DANKIIE_URL` in `config/brand-config.js` is empty).
-- [ ] After a **successful** file upload, the Give a Dankiie support popup appears (heading "Enjoying Yorvique?"), a thin countdown line depletes over 5 seconds, and the X close button is revealed only after the 5 seconds elapse.
-- [ ] Pressing Escape at any time dismisses the popup immediately.
-- [ ] After dismissing the popup, it does **not** reappear on a subsequent successful upload in the same session, nor on reload within 7 days.
-- [ ] The tip-jar icon in the header/footer/popup shakes briefly, pauses, then shakes again, and stops shaking entirely when the OS prefers reduced motion.
-- [ ] A failed upload (wrong type, too large, network error) does **not** trigger the popup.
-
-If all of the above pass, the deployment is complete.
+Returns JSON like `{"ok":true,"processed":3,"deleted":3,"failed":0}`.
 
 ---
 
 ## Troubleshooting
 
-### "Upload returns 503 'Server is not configured for uploads. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET environment variables.'"
+**Upload returns 503 "D1 binding missing".**
+Add the `DB` D1 binding (Step 4) and redeploy (Step 6).
 
-You haven't set the three required Cloudinary environment variables. Go to your Pages project → Settings → Environment variables and add them (Step 5 above). Then trigger a new deployment (Step 6).
+**Upload returns 503 "Cloudinary".**
+The three `CLOUDINARY_*` env vars are missing (Step 5). Redeploy after adding.
 
-### "Upload returns 503 'Server is not configured for uploads. The YORVIQUE_META KV namespace binding is missing.'"
+**Upload returns 415 "Unsupported file type".**
+You uploaded a non-image or a disguised file. Only JPG, PNG, WEBP, GIF are
+accepted, validated by magic bytes (not the filename).
 
-You haven't bound the KV namespace. Go to your Pages project → Settings → Functions → KV namespace bindings and add a binding with variable name `YORVIQUE_META` pointing to your KV namespace (Step 4 above). Then trigger a new deployment (Step 6).
+**Expired images are not being deleted from Cloudinary.**
+Check the cleanup Worker: `npx wrangler tail yorvique-cleanup`. Verify
+`CRON_SECRET` matches on both the Pages project and the cleanup Worker, and
+that `YORVIQUE_BASE_URL` points at your real Pages domain. The cleanup Worker
+logs are in **Workers & Pages → yorvique-cleanup → Logs**.
 
-### "Upload returns 502 'Upload failed. The storage backend rejected the file.'"
+**Direct image link returns 410 immediately after upload.**
+Check the D1 row's `expires_at` — if the server clock is off it may already be
+in the past. `npx wrangler d1 execute yorvique --command "SELECT id, expires_at FROM images ORDER BY uploaded_at DESC LIMIT 5"`.
 
-Cloudinary rejected the upload. Possible causes:
-
-- Your Cloudinary account has hit the free-tier storage limit (25 GB). Delete old files in the Cloudinary Media Library or set up auto-deletion (Step 10).
-- The API key or secret are wrong. Re-copy them from the Cloudinary dashboard and update the environment variables in Cloudflare.
-- The file is larger than Cloudinary's per-file limit (~100 MB on the free tier).
-
-### "Upload returns 413 'File is too large.'"
-
-The file exceeds `MAX_FILE_SIZE_MB` (default 100 MiB). Either upload a smaller file or raise the environment variable. If you raise it, also update `STORAGE.maxFileSizeBytes` in `config/brand-config.js` so the UI matches.
-
-### "Download returns 404 'File not found or expired.'"
-
-The file was deleted from Cloudinary (e.g. via the Cloudinary dashboard or an auto-expiration rule), or the KV metadata entry was deleted. The KV index and Cloudinary resource are normally in sync, but if you delete one manually, the other becomes orphaned.
-
-### "Bindings/variables don't seem to take effect."
-
-Bindings and environment variables only take effect on **new deployments**. Go to Deployments → ⋯ → Retry deployment. Or push any commit to your GitHub repo.
-
-### "I don't see a 'Bindings' or 'Functions' option in Settings."
-
-Cloudflare occasionally redesigns their dashboard. Look for any of these in the Settings page:
-
-- **Bindings**
-- **Functions**
-- **Functions & Bindings**
-- **KV namespace bindings** (under a "Functions" or "Bindings" section)
-
-### "It says I need to add a payment method for KV."
-
-You should NOT need a payment method for KV. The Cloudflare Workers free tier (which includes KV) does not require a card. If Cloudflare is asking for one, double-check that:
-
-- You're on the **Workers Free** plan (not the Workers Paid plan)
-- You're creating a KV namespace, not an R2 bucket (R2 is the one that asks for a card)
-
-### "Where do I see my uploaded files?"
-
-In the **Cloudinary** dashboard (not Cloudflare):
-
-1. Log in to https://cloudinary.com
-2. Click **Media Library** in the left sidebar
-3. You'll see files with names like `yorvique_AbCdEfGhIjKlMnOpQrSt`. The random part is the shareable ID, so you can match files to shareable URLs.
-
-You can click any file to see its metadata (size, format, upload date) and delete it if needed.
-
----
-
-## Rolling back
-
-Cloudflare Pages keeps every deployment. To roll back:
-
-1. Go to your Pages project → **Deployments**.
-2. Find the deployment you want to roll back to.
-3. Click **⋯** → **Rollback to this deployment**.
-
-The rollback is instant.
-
----
-
-## Quick reference — what goes where
-
-| Thing | Where | How |
-|---|---|---|
-| Cloudinary cloud name | Cloudflare env var `CLOUDINARY_CLOUD_NAME` | Plain text |
-| Cloudinary API key | Cloudflare env var `CLOUDINARY_API_KEY` | Plain text (or Secret for extra safety) |
-| Cloudinary API secret | Cloudflare env var `CLOUDINARY_API_SECRET` | **Secret** (encrypted) |
-| KV namespace binding | Cloudflare Pages → Settings → Functions → KV namespace bindings | Variable name: `YORVIQUE_META` |
-| Give a Dankiie URL | `config/brand-config.js` in your repo | `DANKIIE_URL: 'https://...'` (leave `''` until your donation page exists) |
-| Brand logo | `yorvique.png` in your repo root | Overwrite the file |
-| Max upload size | Cloudflare env var `MAX_FILE_SIZE_MB` AND `config/brand-config.js` `STORAGE.maxFileSizeBytes` | Keep them in sync |
-
----
-
-© 2026 YORVIQUE. All rights reserved. | developed by [WebSolutionsSA](https://websolutionssa.pages.dev/)
+**No console errors but uploads silently fail.**
+Open browser DevTools → Network. The `/api/upload` response body will say exactly what's wrong.
