@@ -5,11 +5,9 @@
  *  Handles:
  *    - Brand asset resolution (favicon, logo, etc.) from brand-config.js
  *    - Mobile menu toggle + reveal-on-scroll animations
- *    - Give a Dankiie button (no-op when DANKIIE_URL is empty)
  *    - Drag-and-drop and file-picker upload
  *    - Real upload progress via XMLHttpRequest (when supported by the server)
  *    - Shareable link display, copy-to-clipboard, open, reset
- *    - Post-success "Give a Dankiie" support popup (5s countdown, 7-day cooldown)
  *    - Service worker registration (PWA)
  *    - Online/offline detection
  *    - Footer year stamp
@@ -27,8 +25,15 @@
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
   const cfg = window.YORVIQUE_CONFIG || {};
   const STORAGE = cfg.storage || {};
-  const MAX_FILE_SIZE = STORAGE.maxFileSizeBytes || (100 * 1024 * 1024);
+  const MAX_FILE_SIZE = STORAGE.maxFileSizeBytes || (25 * 1024 * 1024);
   const UPLOAD_ENDPOINT = STORAGE.uploadEndpoint || '/api/upload';
+
+  // Image-only platform. The server re-validates by magic bytes, but the
+  // client also checks the declared type so the user gets an instant, friendly
+  // error for non-image picks before any upload is attempted.
+  const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const EXPIRY_OPTIONS = [1800, 3600, 21600]; // 30m, 1h, 6h (seconds)
+  let selectedExpiry = 1800; // default; updated by the expiry picker
 
   function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
@@ -136,205 +141,6 @@
     }, 2500);
   }
 
-  // --------------------------------------------------------------------------
-  // 3. Give a Dankiie buttons (header + footer entry points)
-  //    While DANKIIE_URL is empty, the buttons do nothing.
-  //    When a real URL is provided, the buttons become external links.
-  // --------------------------------------------------------------------------
-  function initGiveADankiie() {
-    const url = (cfg.DANKIIE_URL || '').trim();
-    $$('[data-dankiie-button]').forEach(function (btn) {
-      btn.addEventListener('click', function (event) {
-        if (!url) {
-          // Intentionally do nothing — no navigation, no popup, no error.
-          event.preventDefault();
-          return;
-        }
-        event.preventDefault();
-        window.open(url, '_blank', 'noopener,noreferrer');
-      });
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 3b. Give a Dankiie — post-success support popup
-  //     Returns { show } where show() is called ONLY after a genuinely
-  //     successful link generation. The popup honours a 7-day localStorage
-  //     cooldown, runs a 5-second countdown line, hides the close button until
-  //     the countdown elapses, and is always dismissible via Escape.
-  // --------------------------------------------------------------------------
-  var DANKIIE_DISMISS_KEY = 'yorvique_dankiie_dismissed_at';
-  var DANKIIE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-  var DANKIIE_COUNTDOWN_MS = 5000;
-  var dankiieState = { node: null, timers: [], shownThisSession: false };
-
-  function dankiieOnCooldown() {
-    try {
-      var ts = parseInt(window.localStorage.getItem(DANKIIE_DISMISS_KEY) || '0', 10);
-      if (!ts) return false;
-      return (Date.now() - ts) < DANKIIE_COOLDOWN_MS;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function dankiieMarkDismissed() {
-    try {
-      window.localStorage.setItem(DANKIIE_DISMISS_KEY, String(Date.now()));
-    } catch (e) { /* localStorage unavailable — session guard still works */ }
-  }
-
-  function dankiieClearTimers() {
-    dankiieState.timers.forEach(function (t) { clearTimeout(t); });
-    dankiieState.timers = [];
-  }
-
-  function dankiieClosePopup() {
-    var overlay = dankiieState.node;
-    if (!overlay) return;
-    dankiieClearTimers();
-    overlay.classList.remove('is-visible');
-    // Wait for the exit transition before removing from the DOM.
-    setTimeout(function () {
-      if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      if (dankiieState.node === overlay) dankiieState.node = null;
-    }, 280);
-  }
-
-  function dankiieShowPopup() {
-    // Already showing, already shown this session, or on cooldown → skip.
-    if (dankiieState.node) return;
-    if (dankiieState.shownThisSession) return;
-    if (dankiieOnCooldown()) return;
-
-    var url = (cfg.DANKIIE_URL || '').trim();
-
-    // Build the popup DOM. Injected here (not in the HTML) so it never
-    // touches unrelated page layouts and only exists when needed.
-    var overlay = document.createElement('div');
-    overlay.className = 'dankiie-overlay';
-    overlay.setAttribute('data-dankiie-overlay', '');
-    overlay.setAttribute('aria-hidden', 'true');
-
-    // Tip-jar SVG (shared with the buttons — no emojis).
-    var jarSvg =
-      '<svg class="dankiie-icon-shake" viewBox="0 0 24 24" fill="none" ' +
-      'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
-      'stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M8 6h8"/><path d="M9 6V4h6v2"/>' +
-      '<path d="M8 6h8v12a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V6z"/>' +
-      '<circle cx="12" cy="13" r="2.5"/></svg>';
-
-    overlay.innerHTML =
-      '<div class="dankiie-popup" role="dialog" aria-modal="true" ' +
-      'aria-labelledby="dankiie-title" aria-describedby="dankiie-desc">' +
-        '<button type="button" class="dankiie-close" data-dankiie-close ' +
-          'aria-label="Close" hidden></button>' +
-        '<div class="dankiie-icon-wrap">' + jarSvg + '</div>' +
-        '<h2 class="dankiie-title" id="dankiie-title">Enjoying Yorvique?</h2>' +
-        '<p class="dankiie-desc" id="dankiie-desc">' +
-          'Would you like to leave a Dankiie? Your support helps keep ' +
-          'Yorvique ad-free, secure and running smoothly, while helping us ' +
-          'cover domain and maintenance costs.' +
-        '</p>' +
-        '<button type="button" class="dankiie-cta" data-dankiie-cta>' +
-          jarSvg + '<span>Give a Dankiie</span>' +
-        '</button>' +
-        '<div class="dankiie-progress"><div class="dankiie-progress-bar" ' +
-          'data-dankiie-progress></div></div>' +
-      '</div>';
-
-    document.body.appendChild(overlay);
-    dankiieState.node = overlay;
-    dankiieState.shownThisSession = true;
-
-    var closeBtn = overlay.querySelector('[data-dankiie-close]');
-    var ctaBtn = overlay.querySelector('[data-dankiie-cta]');
-    var progressBar = overlay.querySelector('[data-dankiie-progress]');
-    var xIcon =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
-      '<path d="M6 6l12 12M18 6L6 18"/></svg>';
-    closeBtn.innerHTML = xIcon;
-
-    // Entrance transition.
-    requestAnimationFrame(function () {
-      overlay.classList.add('is-visible');
-      overlay.setAttribute('aria-hidden', 'false');
-    });
-
-    // Start the countdown line + reveal the close button after 5 seconds.
-    // Force a reflow so the animation restarts cleanly.
-    void progressBar.offsetWidth;
-    progressBar.classList.add('is-running');
-
-    dankiieState.timers.push(setTimeout(function () {
-      if (!dankiieState.node) return;
-      closeBtn.removeAttribute('hidden');
-      // Reveal on the next frame so the transition fires.
-      requestAnimationFrame(function () {
-        closeBtn.classList.add('is-revealed');
-      });
-    }, DANKIIE_COUNTDOWN_MS));
-
-    // CTA button — opens the URL only if DANKIIE_URL is set, else no-op.
-    ctaBtn.addEventListener('click', function () {
-      if (!url) return; // no-op while the placeholder is empty
-      window.open(url, '_blank', 'noopener,noreferrer');
-      dankiieMarkDismissed();
-      dankiieClosePopup();
-    });
-
-    // Close button — only clickable after the 5s reveal, but the handler is
-    // safe to call earlier (it just won't be visible/pointer-reachable).
-    closeBtn.addEventListener('click', function () {
-      dankiieMarkDismissed();
-      dankiieClosePopup();
-    });
-
-    // Click on the backdrop dismisses (accessible dismissal, always allowed).
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) {
-        dankiieMarkDismissed();
-        dankiieClosePopup();
-      }
-    });
-
-    // Escape key — always dismisses immediately (the 5s delay applies only
-    // to the visual X button, per the spec). A document-level listener is
-    // used and removed when the popup closes.
-    function onKey(e) {
-      if (e.key === 'Escape') {
-        dankiieMarkDismissed();
-        dankiieClosePopup();
-      }
-    }
-    document.addEventListener('keydown', onKey);
-    // Also remove this listener when the popup is torn down.
-    var origClose = dankiieClosePopup;
-    // (Cleanup handled via the timers list below for the keydown listener.)
-    overlay._dankiieKeyHandler = onKey;
-  }
-
-  // Override dankiieClosePopup to also detach the per-popup key handler.
-  (function wrapClose() {
-    var prev = dankiieClosePopup;
-    dankiieClosePopup = function () {
-      var overlay = dankiieState.node;
-      if (overlay && overlay._dankiieKeyHandler) {
-        document.removeEventListener('keydown', overlay._dankiieKeyHandler);
-        overlay._dankiieKeyHandler = null;
-      }
-      prev();
-    };
-  })();
-
-  function initDankiiePopup() {
-    // No static setup needed — the popup is built lazily by dankiieShowPopup.
-    // Exposed for the boot sequence / tests; the trigger lives on the IIFE
-    // scope so initUpload can call it directly.
-    return { show: dankiieShowPopup };
-  }
 
   // --------------------------------------------------------------------------
   // 4. Upload
@@ -352,6 +158,9 @@
     const shareCopyAlt = $('[data-share-copy-alt]');
     const shareReset = $('[data-share-reset]');
     const copyLabel  = $('[data-share-copy-label]');
+    const shareNative = $('[data-share-native]');
+    const shareExpiryNote = $('[data-share-expiry-note]');
+    const expiryPicker = $('[data-expiry-picker]');
     const dropHint   = $('#drop-zone-hint');
 
     if (!dropzone || !fileInput) return;
@@ -419,7 +228,18 @@
       }
       // Validate non-empty name
       if (!file.name || file.name === '.') {
-        setStatus('That file does not have a valid name.', 'error');
+        setStatus('That image does not have a valid name.', 'error');
+        submitBtn.disabled = true;
+        selectedFile = null;
+        renderFileList(null);
+        return;
+      }
+      // Image-only: reject non-image picks client-side. The server re-checks
+      // by magic bytes, but this gives an instant, friendly error.
+      const declaredType = (file.type || '').toLowerCase();
+      if (ALLOWED_IMAGE_TYPES.indexOf(declaredType) === -1) {
+        setStatus('Unsupported file type. YORVIQUE only accepts JPG, PNG, WEBP and GIF images.', 'error');
+        showToast('Only JPG, PNG, WEBP and GIF are supported.', 'error');
         submitBtn.disabled = true;
         selectedFile = null;
         renderFileList(null);
@@ -492,16 +312,13 @@
         try { body = JSON.parse(xhr.responseText); } catch (e) { body = null; }
         if (xhr.status >= 200 && xhr.status < 300 && body && body.id) {
           // Construct the shareable URL using the current origin.
-          // (downloadPathPrefix defaults to '/d/')
-          const prefix = (STORAGE.downloadPathPrefix || '/d/');
+          // Primary link path is /i/<id> (direct image). Falls back to /d/
+          // only if a non-default downloadPathPrefix was configured.
+          const prefix = (STORAGE.downloadPathPrefix || '/i/');
           const shareableUrl = window.location.origin + prefix + body.id;
-          showShareResult(shareableUrl, file);
+          showShareResult(shareableUrl, file, body.expiresAt, body.expiresIn);
           setStatus('Upload complete. Link is ready.', 'success');
           showToast('Link is ready.', 'success');
-          // Only on a GENUINELY successful link generation: offer the
-          // Give a Dankiie support popup. No-op if on the 7-day cooldown or
-          // already shown this session. Never fires on failure/empty/error.
-          try { dankiieShowPopup(); } catch (e) { /* never block the success path */ }
         } else {
           const msg = (body && body.error) ? body.error : ('Upload failed (HTTP ' + xhr.status + ').');
           setStatus(msg, 'error');
@@ -533,18 +350,42 @@
 
       const formData = new FormData();
       formData.append('file', file, file.name);
+      formData.append('expiresIn', String(selectedExpiry));
       xhr.open('POST', UPLOAD_ENDPOINT, true);
       xhr.send(formData);
     }
 
     // --- Share result display + copy + open + reset ---
-    function showShareResult(url, file) {
+
+    // Format a millisecond duration as a human label (e.g. "30 min", "1 hour").
+    function formatDurationLabel(ms) {
+      const sec = Math.round(ms / 1000);
+      if (sec <= 60) return sec + ' sec';
+      if (sec < 3600) return Math.round(sec / 60) + ' min';
+      const h = sec / 3600;
+      if (h <= 1.5) return '1 hour';
+      return Math.round(h) + ' hours';
+    }
+
+    function showShareResult(url, file, expiresAt, expiresIn) {
       shareUrlEl.value = url;
       shareOpen.setAttribute('href', url);
       shareBox.classList.add('is-visible');
       if (copyLabel) copyLabel.textContent = 'Copy';
       shareCopy.classList.remove('copied');
       shareCopyAlt.classList.remove('copied');
+      // Expiry confirmation line — only shown if the server returned an expiry.
+      if (shareExpiryNote && expiresAt) {
+        const dur = formatDurationLabel((expiresIn || 0) * 1000);
+        const d = new Date(expiresAt);
+        const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        shareExpiryNote.textContent =
+          'This link is live for ' + dur + ' and will stop working around ' + timeStr + '. ' +
+          'Anyone with the link can view the image until then.';
+        shareExpiryNote.removeAttribute('hidden');
+      } else if (shareExpiryNote) {
+        shareExpiryNote.setAttribute('hidden', '');
+      }
       // Auto-select the URL text for easy keyboard copy
       setTimeout(function () {
         shareUrlEl.focus();
@@ -555,6 +396,55 @@
     function hideShareResult() {
       shareBox.classList.remove('is-visible');
       shareUrlEl.value = '';
+      if (shareExpiryNote) shareExpiryNote.setAttribute('hidden', '');
+    }
+
+    // --- Native share (Web Share API) with copy-link fallback ---
+    // Cancelling the share sheet does NOT delete or invalidate the image.
+    function nativeShare(url) {
+      if (!url) return;
+      const shareData = {
+        title: 'YORVIQUE image',
+        text: 'Here is the image link:',
+        url: url
+      };
+      if (navigator.share) {
+        navigator.share(shareData).then(function () {
+          showToast('Shared.', 'success');
+        }).catch(function (err) {
+          // AbortError = user cancelled the sheet — do nothing, no error toast.
+          if (err && err.name !== 'AbortError') {
+            showToast('Sharing is not available right now. Link copied instead.', '');
+            fallbackCopy(url);
+          }
+        });
+      } else {
+        // No Web Share API — fall back to copying the link.
+        fallbackCopy(url);
+        showToast('Link copied (sharing not supported on this browser).', 'success');
+      }
+    }
+    if (shareNative) {
+      shareNative.addEventListener('click', function () { nativeShare(shareUrlEl.value); });
+    }
+
+    // --- Expiry picker ---
+    if (expiryPicker) {
+      const opts = $$('[data-expiry]', expiryPicker);
+      opts.forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          if (opt.disabled || opt.classList.contains('is-disabled')) return;
+          const val = parseInt(opt.getAttribute('data-expiry') || '0', 10);
+          if (EXPIRY_OPTIONS.indexOf(val) === -1) return;
+          opts.forEach(function (o) {
+            o.classList.remove('is-active');
+            o.setAttribute('aria-checked', 'false');
+          });
+          opt.classList.add('is-active');
+          opt.setAttribute('aria-checked', 'true');
+          selectedExpiry = val;
+        });
+      });
     }
 
     function copyShareUrl(btn) {
@@ -611,6 +501,55 @@
         currentXhr.abort();
       }
     });
+
+    // Expose the file-selected handler so initShareTarget can feed an incoming
+    // shared image into the normal upload flow.
+    _handleSharedFile = handleFileSelected;
+  }
+
+  // Module-level ref populated by initUpload(); used by initShareTarget.
+  var _handleSharedFile = null;
+
+  // --------------------------------------------------------------------------
+  // 4b. Web Share Target — incoming image from another app
+  //     When the OS shares an image into YORVIQUE, the service worker stashes
+  //     it in the 'yorvique-share-target' cache and redirects to /?shared=1.
+  //     Here we read that stashed image, hand it to the upload flow, and clean
+  //     up the cache. No-op if the page was opened normally.
+  // --------------------------------------------------------------------------
+  function initShareTarget() {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('shared') !== '1') return;
+    if (!('caches' in window)) return;
+    // Clean the URL so a refresh does not re-trigger.
+    try {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (e) {}
+    caches.open('yorvique-share-target').then(function (cache) {
+      return cache.match('shared-image');
+    }).then(function (resp) {
+      if (!resp) return null;
+      var filename = resp.headers.get('X-Shared-Filename') || 'shared-image';
+      var type = resp.headers.get('Content-Type') || 'image/png';
+      return resp.blob().then(function (blob) {
+        return { file: new File([blob], filename, { type: type }) };
+      });
+    }).then(function (data) {
+      if (!data || !_handleSharedFile) return;
+      // Validate it is an image before feeding it in.
+      if (ALLOWED_IMAGE_TYPES.indexOf((data.file.type || '').toLowerCase()) === -1) {
+        showToast('Shared file is not a supported image type.', 'error');
+        return;
+      }
+      _handleSharedFile(data.file);
+      showToast('Image received from share. Pick how long, then make the link.', 'success');
+    }).catch(function () { /* ignore */ });
+    // Always wipe the share-target cache after reading.
+    caches.open('yorvique-share-target').then(function (cache) {
+      cache.keys().then(function (keys) {
+        keys.forEach(function (k) { cache.delete(k); });
+      });
+    }).catch(function () {});
   }
 
   // --------------------------------------------------------------------------
@@ -667,9 +606,8 @@
     applyBrandAssets();
     initNavigation();
     initReveal();
-    initGiveADankiie();
-    initDankiiePopup();
     initUpload();
+    initShareTarget();
     initOnlineStatus();
     initServiceWorker();
   });

@@ -1,0 +1,34 @@
+# YORVIQUE cleanup Worker — scheduled deletion of expired Cloudinary assets.
+# ============================================================================
+# Deploy with:
+#   cd cleanup-worker
+#   npx wrangler deploy
+#
+# Then set the two required values:
+#   npx wrangler secret put CRON_SECRET          # same value as Pages CRON_SECRET
+#   npx wrangler deploy --var YORVIQUE_BASE_URL:https://yorvique.pages.dev
+#   (or set YORVIQUE_BASE_URL in the dashboard under Variables)
+#
+# This Worker does NOT need D1 or Cloudinary bindings — the deletion logic
+# lives in the main Pages worker at POST /_api/cleanup. This Worker only
+# wakes it on a schedule.
+# ============================================================================
+
+name = "yorvique-cleanup"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+# Run the cleanup pass every 5 minutes. Safe to run repeatedly — the main
+# worker only acts on rows WHERE deletion_status='pending' AND expires_at<now.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# YORVIQUE_BASE_URL: the full origin of your deployed Pages site.
+# Set via the dashboard (Workers & Pages -> yorvique-cleanup -> Settings ->
+# Variables) or with: npx wrangler deploy --var YORVIQUE_BASE_URL:https://yorvique.pages.dev
+[vars]
+YORVIQUE_BASE_URL = "https://yorvique.pages.dev"
+
+# CRON_SECRET is a Secret — set with:
+#   npx wrangler secret put CRON_SECRET
+# (must match the Pages project's CRON_SECRET exactly)

@@ -31,5 +31,5 @@ The smoke test exercises:
 - `GET /api/meta/<invalid>` returns 404.
 
 For the full manual checklist (responsive design, PWA install, offline mode,
-Give a Dankiie no-op behaviour and post-success popup, footer credit link), see
+footer credit link), see
 `documentation/deployment-guide.md` → "Verifying the deployment".

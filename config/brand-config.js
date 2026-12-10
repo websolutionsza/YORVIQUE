@@ -4,24 +4,13 @@
  * ============================================================================
  *  This is the SINGLE source of truth for everything brand-related:
  *    - brand name, tagline, description, microcopy
- *    - the Give a Dankiie URL (LEAVE EMPTY until the donation page exists)
- *    - every brand image URL (local path + the supplied remote URL)
+ * *    - every brand image URL (local path + the supplied remote URL)
  *
  *  To replace an asset, change the `local` path (or swap the file in /assets)
  *  or point `local` directly at the remote URL string. The HTML reads from
  *  window.YORVIQUE_CONFIG.assets.*.local — so any change here propagates
  *  everywhere automatically.
  *
- *  IMPORTANT — GIVE A DANKIIE:
- *    Leave DANKIIE_URL as an empty string ("") until you have a real donation
- *    page. While the string is empty, every Give a Dankiie button stays
- *    visible but does ABSOLUTELY NOTHING when clicked (no navigation, no
- *    popup, no error). The moment you paste a real URL in here, every Give a
- *    Dankiie button becomes a normal external link that opens in a new tab.
- *
- *    This is the ONLY place the donation URL is configured — app.js, the
- *    nav button, the footer button and the post-success popup all read from
- *    this single DANKIIE_URL value.
  * ============================================================================
  */
 (function () {
@@ -35,23 +24,13 @@
   window.YORVIQUE_CONFIG = {
     brand: {
       name: 'YORVIQUE',
-      tagline: 'Share without the hassle.',
+      tagline: 'Your images. Your links. Your way.',
       description:
-        'Upload a file, generate a shareable link and move on. Simple, convenient and straightforward.',
-      microcopy: 'Drop a file. Get a link. Move on.',
+        'Temporary image sharing, made simple. Upload an image, generate a link and send it wherever it needs to go. No account needed.',
+      microcopy: 'Upload an image. Get a link. Move on.',
       copyrightYear: 2026
     },
 
-    // --------------------------------------------------------------------------
-    // GIVE A DANKIIE
-    // --------------------------------------------------------------------------
-    // The single, documented home of the donation URL.
-    // Insert your real donation page URL between the quotes below, e.g.
-    //   DANKIIE_URL: "https://your-donation-page.example.com"
-    // Leave it as "" and every Give a Dankiie button stays visible but
-    // inactive — clicking it produces no navigation, no popup and no error.
-    // --------------------------------------------------------------------------
-    DANKIIE_URL: '',
 
     // --------------------------------------------------------------------------
     // DEVELOPER CREDIT (footer)
@@ -147,21 +126,23 @@
     // here must match what the worker enforces — otherwise the UI will show
     // a generic error when the server rejects an upload.
     //
-    // BACKEND: Cloudinary (file storage, free 25 GB / 25 GB egress per month,
-    //          no credit card required) + Cloudflare KV (metadata index,
-    //          free 1 GB / 100k reads/day, no card required). See README.md
-    //          and documentation/deployment-guide.md for setup instructions.
+    // BACKEND: Cloudinary (image storage, free 25 GB / 25 GB egress per month,
+    //          no credit card required) + Cloudflare D1 (source of truth for
+    //          image records, expiration timestamps, deletion lifecycle) +
+    //          Cloudflare KV (legacy read fallback for pre-migration uploads).
+    //          See README.md and documentation/deployment-guide.md for setup.
     // --------------------------------------------------------------------------
     storage: {
-      // Maximum file size, in bytes (default 100 MiB). Mirrors the worker's
-      // MAX_FILE_SIZE_MB environment variable. Keep them in sync.
-      // Note: Cloudinary's free tier allows uploads up to ~100 MB per file.
-      maxFileSizeBytes: 100 * 1024 * 1024,
+      // Maximum image size, in bytes (default 25 MiB). Mirrors the worker's
+      // MAX_FILE_SIZE_MB environment variable. Keep them in sync. Images are
+      // small; 25 MB comfortably covers high-resolution photos and GIFs.
+      maxFileSizeBytes: 25 * 1024 * 1024,
       // Endpoint the frontend POSTs uploads to.
       uploadEndpoint: '/api/upload',
-      // Endpoint pattern that returns the uploaded file.
-      // The frontend constructs the shareable URL as `${origin}/d/${id}`.
-      downloadPathPrefix: '/d/'
+      // Primary shareable-link path. The frontend constructs the URL as
+      // `${origin}/i/${id}`, which resolves directly to the served image.
+      // (The legacy /d/${id} path still works for any old links.)
+      downloadPathPrefix: '/i/'
     }
   };
 })();
