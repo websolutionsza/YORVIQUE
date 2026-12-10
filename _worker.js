@@ -1,105 +1,76 @@
 /* ============================================================================
- *  YORVIQUE — CLOUDFLARE PAGES WORKER  (_worker.js)  —  Cloudinary + KV edition
+ *  YORVIQUE — CLOUDFLARE PAGES WORKER (_worker.js) — image + D1 + expiration
  * ----------------------------------------------------------------------------
- *  This is the CLOUDFLARE PAGES WORKER (advanced mode). It is NOT the same
- *  as the browser service worker (service-worker.js). The two files are
- *  completely separate concepts and must not be confused.
+ *  This is the CLOUDFLARE PAGES WORKER (advanced mode). It is NOT the browser
+ *  service worker (service-worker.js).
  *
  *  WHAT THIS WORKER DOES:
- *    1. Serves all static assets (HTML/CSS/JS/images) via the `ASSETS`
- *       binding that Cloudflare Pages injects automatically when a worker
- *       is placed in advanced mode.
- *    2. Implements the YORVIQUE upload/download backend using:
- *         - Cloudinary  -> stores the file contents (free 25 GB, no card)
- *         - Cloudflare KV -> stores a tiny metadata index (free 1 GB,
- *                            no card) so the worker can map our random
- *                            shareable IDs to Cloudinary file locations.
+ *    1. Serves static assets (HTML/CSS/JS/images) via the ASSETS binding.
+ *    2. Implements the YORVIQUE image upload/serve backend:
+ *         - Cloudinary  -> stores the image bytes
+ *         - Cloudflare D1 -> source of truth for image records, expiration
+ *                            timestamps, and deletion lifecycle
+ *         - Cloudflare KV -> (legacy) read fallback for pre-migration uploads
  *    3. Routes:
  *         GET  /                  -> index.html
- *         GET  /privacy           -> privacy.html
- *         GET  /terms             -> terms.html
+ *         GET  /privacy|/terms    -> legal pages
  *         GET  /health            -> 200 "ok"
- *         POST /api/upload        -> upload to Cloudinary, store meta in KV,
- *                                    return shareable id
- *         GET  /api/meta/:id      -> JSON metadata about an upload
- *         GET  /d/:id             -> stream the file from Cloudinary through
- *                                    your own domain, with safe headers
- *         DELETE /api/delete/:id  -> delete file (not enabled)
+ *         POST /api/upload        -> validate image, upload to Cloudinary,
+ *                                    write D1 row, return shareable id + expiry
+ *         GET  /api/meta/:id      -> JSON metadata (incl. expiresAt, remaining)
+ *         GET  /i/:id             -> PRIMARY share link. Serves the actual
+ *                                    image inline, correct Content-Type,
+ *                                    EXIF-stripped for JPG/PNG/WEBP. Returns
+ *                                    410 Gone the moment it expires.
+ *         GET  /d/:id             -> LEGACY alias of /i/:id (kept so any old
+ *                                    links still resolve).
+ *         POST /_api/cleanup      -> secret-protected. Called by the separate
+ *                                    cleanup Worker's cron trigger. Finds
+ *                                    expired-but-not-deleted rows, deletes
+ *                                    them from Cloudinary, updates D1 status.
  *         *                       -> fall through to ASSETS (404 if missing)
  *
- *  REQUIRED CLOUDFLARE / EXTERNAL CONFIG:
- *    - ASSETS                  (auto, Cloudflare Pages static-asset binding)
- *    - YORVIQUE_META           (KV namespace — create in Cloudflare dashboard
- *                               under Workers & Pages -> KV -> Create namespace,
- *                               then bind it under Pages -> Settings ->
- *                               Functions -> KV namespace bindings)
+ *  REQUIRED BINDINGS (Cloudflare Pages -> Settings -> Functions):
+ *    - ASSETS         (auto-injected by Pages advanced mode)
+ *    - DB             (D1 database binding — see migrations/0001_init.sql)
+ *    - YORVIQUE_META  (KV namespace — kept for legacy read fallback)
  *
- *  REQUIRED ENVIRONMENT VARIABLES (set in Pages -> Settings ->
- *  Environment variables, as "Secret" type for the API secret):
- *    - CLOUDINARY_CLOUD_NAME   e.g. "dwxyz1234"
- *    - CLOUDINARY_API_KEY      e.g. "123456789012345"
- *    - CLOUDINARY_API_SECRET   e.g. "abcd1234efgh5678ijkl"  (SECRET — never expose)
+ *  REQUIRED ENVIRONMENT VARIABLES (Pages -> Settings -> Environment variables):
+ *    - CLOUDINARY_CLOUD_NAME   (Plain text)
+ *    - CLOUDINARY_API_KEY      (Plain text)
+ *    - CLOUDINARY_API_SECRET   (Secret — never expose)
+ *    - CRON_SECRET             (Secret — shared with the cleanup Worker)
  *
  *  OPTIONAL ENVIRONMENT VARIABLES:
- *    - MAX_FILE_SIZE_MB         default 100   (max upload size in MiB)
- *    - UPLOAD_RATE_LIMIT_PER_H  default 60    (uploads per IP per hour)
- *    - ALLOWED_ORIGIN           default *     (CORS origin)
- *
- *  SECURITY NOTES:
- *    - Files are stored in Cloudinary under random 22-char public IDs
- *      (128 bits of entropy). They are NOT enumerable.
- *    - The Cloudinary API secret NEVER leaves the worker. The browser only
- *      ever sees the random shareable ID, never any Cloudinary credential.
- *    - Uploads to Cloudinary use signed requests (SHA-1 signature of
- *      params + api_secret, per Cloudinary's spec).
- *    - Downloads are proxied through your own domain so visitors never see
- *      res.cloudinary.com URLs, and the worker can enforce safe headers
- *      (X-Content-Type-Options: nosniff, X-Frame-Options: DENY, etc.).
- *    - The Content-Type on download is taken from the value the client sent
- *      at upload time, after a small allow-list. Unknown types default to
- *      application/octet-stream.
- *    - Downloads always carry Content-Disposition: attachment for non-
- *      previewable types, so they cannot be rendered as HTML in the
- *      visitor's browser.
- *    - Rate limiting is best-effort and uses the Cloudflare Cache API.
+ *    - MAX_FILE_SIZE_MB         default 25    (images are small)
+ *    - UPLOAD_RATE_LIMIT_PER_H  default 60
+ *    - ALLOWED_ORIGIN           default *
  * ============================================================================
  */
 
-const DEFAULT_MAX_FILE_SIZE_MB = 100;
+const DEFAULT_MAX_FILE_SIZE_MB = 25;
 const DEFAULT_RATE_LIMIT_PER_H = 60;
-const ID_BYTES = 16; // 128 bits of entropy -> 22 url-safe base64 chars
-const CLOUDINARY_PUBLIC_ID_PREFIX = 'yorvique_'; // prepended to every Cloudinary public_id
+const ID_BYTES = 16; // 128 bits -> 22 url-safe base64 chars
+const CLOUDINARY_PUBLIC_ID_PREFIX = 'yorvique_';
 
-// A small, conservative allow-list of MIME types that are safe to render
-// INLINE in a browser. Everything else is served as an attachment.
-const INLINE_TYPES = new Set([
-  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/svg+xml',
-  'image/bmp', 'image/x-icon', 'image/vnd.microsoft.icon',
-  'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/aac', 'audio/flac',
-  'video/mp4', 'video/webm', 'video/ogg', 'video/quicktime',
-  'application/pdf',
-  'text/plain', 'text/csv', 'text/markdown', 'text/calendar'
-]);
+// The only content types this platform accepts and serves.
+const ALLOWED_IMAGE_TYPES = {
+  'image/jpeg': { ext: 'jpg',  sniff: [0xFF, 0xD8, 0xFF] },
+  'image/png':  { ext: 'png',  sniff: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] },
+  'image/gif':  { ext: 'gif',  sniff: [0x47, 0x49, 0x46, 0x38] }, // "GIF8"
+  'image/webp': { ext: 'webp', sniff: [0x52, 0x49, 0x46, 0x46, 0x57, 0x45, 0x42, 0x50] } // "RIFF"...."WEBP"
+};
 
-// Forbidden MIME types (would execute as HTML or are inherently dangerous).
-const FORBIDDEN_TYPES = new Set([
-  'text/html', 'application/xhtml+xml', 'application/xml',
-  'text/javascript', 'application/javascript', 'application/ecmascript',
-  'application/x-sh', 'application/x-csh',
-  'application/x-httpd-php', 'application/x-asp', 'application/asx'
-]);
+// Expiration options the client may request (seconds). 0 = never (rejected).
+const EXPIRY_OPTIONS = new Set([1800, 3600, 21600]); // 30m, 1h, 6h
+const DEFAULT_EXPIRY = 1800;
 
-// Conservative set of forbidden file extensions (defense in depth).
-const FORBIDDEN_EXTENSIONS = new Set([
-  '.html', '.htm', '.xhtml', '.xht',
-  '.php', '.php3', '.php4', '.php5', '.phtml',
-  '.asp', '.aspx', '.jsp', '.jspx',
-  '.exe', '.bat', '.cmd', '.sh', '.csh', '.msi', '.dll', '.so', '.bin',
-  '.svg' // svg can carry scripts; rejected at upload for safety
-]);
+// Cleanup tuning.
+const CLEANUP_BATCH = 25;
+const CLEANUP_MAX_ATTEMPTS = 5;
 
 // ---------------------------------------------------------------------------
-// Utility: random URL-safe base64 ID
+// Utility: random URL-safe base64 ID (128 bits of entropy)
 // ---------------------------------------------------------------------------
 function randomId() {
   const bytes = new Uint8Array(ID_BYTES);
@@ -110,8 +81,7 @@ function randomId() {
 }
 
 // ---------------------------------------------------------------------------
-// Utility: sanitise a filename. Strips path components, control characters,
-// and dangerous patterns. Returns "" if the name becomes empty.
+// Utility: sanitise a filename (strip path, control chars, cap length)
 // ---------------------------------------------------------------------------
 function sanitiseFilename(name) {
   if (!name) return '';
@@ -143,7 +113,7 @@ function jsonResponse(data, status, env) {
 }
 
 // ---------------------------------------------------------------------------
-// Utility: best-effort per-IP rate limit using the Cloudflare Cache API.
+// Utility: best-effort per-IP rate limit using the Cloudflare Cache API
 // ---------------------------------------------------------------------------
 async function checkRateLimit(request, env) {
   const limit = parseInt(env && env.UPLOAD_RATE_LIMIT_PER_H || String(DEFAULT_RATE_LIMIT_PER_H), 10);
@@ -171,37 +141,46 @@ async function checkRateLimit(request, env) {
 }
 
 // ---------------------------------------------------------------------------
-// Utility: validate upload parameters
+// Image validation: sniff the file's magic bytes to determine its REAL type.
+// We do NOT trust the client-supplied MIME type or filename extension.
+// Returns { ok, contentType, format } or { ok:false, status, error }.
 // ---------------------------------------------------------------------------
-function validateUpload(file, env) {
-  if (!file) return { ok: false, status: 400, error: 'No file provided.' };
-  if (!file.name || !file.name.trim()) return { ok: false, status: 400, error: 'File has no name.' };
+async function validateImage(file, env) {
+  if (!file) return { ok: false, status: 400, error: 'No image provided.' };
+  if (!file.name || !file.name.trim()) return { ok: false, status: 400, error: 'Image has no name.' };
   const maxMb = parseInt(env && env.MAX_FILE_SIZE_MB || String(DEFAULT_MAX_FILE_SIZE_MB), 10);
   const maxBytes = maxMb * 1024 * 1024;
-  if (file.size <= 0) return { ok: false, status: 400, error: 'File is empty.' };
+  if (file.size <= 0) return { ok: false, status: 400, error: 'The image is empty.' };
   if (file.size > maxBytes) {
-    return { ok: false, status: 413, error: 'File is too large. Maximum is ' + maxMb + ' MB.' };
+    return { ok: false, status: 413, error: 'That image is too large. The maximum is ' + maxMb + ' MB.' };
   }
-  const lowerName = file.name.toLowerCase();
-  for (const ext of FORBIDDEN_EXTENSIONS) {
-    if (lowerName.endsWith(ext)) {
-      return { ok: false, status: 415, error: 'This file type is not allowed (' + ext + ').' };
+  // Read the first 16 bytes and match against known magic bytes.
+  let head;
+  try {
+    const buf = await file.slice(0, 16).arrayBuffer();
+    head = new Uint8Array(buf);
+  } catch (e) {
+    return { ok: false, status: 400, error: 'Could not read the image.' };
+  }
+  let matched = null;
+  for (const [mime, info] of Object.entries(ALLOWED_IMAGE_TYPES)) {
+    let ok = true;
+    for (let i = 0; i < info.sniff.length; i++) {
+      if (head[i] !== info.sniff[i]) { ok = false; break; }
     }
+    if (ok) { matched = { mime, ext: info.ext }; break; }
   }
-  return { ok: true, maxBytes: maxBytes };
+  if (!matched) {
+    return {
+      ok: false, status: 415,
+      error: 'Unsupported file type. YORVIQUE only accepts JPG, PNG, WEBP and GIF images.'
+    };
+  }
+  return { ok: true, contentType: matched.mime, format: matched.ext, maxBytes: maxBytes };
 }
 
 // ---------------------------------------------------------------------------
-// Cloudinary: SHA-1 signature
-// Cloudinary signs requests by:
-//   1. Taking all params EXCEPT api_key and file (i.e. the params that affect
-//      the resulting resource: public_id, timestamp, folder, etc.)
-//   2. Sorting them alphabetically by key
-//   3. Joining them as "key=value&key=value"
-//   4. Appending the api_secret directly (no separator)
-//   5. Taking the SHA-1 hex digest of the resulting string
-// We use the Web Crypto API (crypto.subtle.digest) which is available in
-// Cloudflare Workers.
+// Cloudinary: SHA-1 signature (params sorted, joined key=value, + api_secret)
 // ---------------------------------------------------------------------------
 async function signCloudinary(params, apiSecret) {
   const sorted = Object.keys(params).sort().map(function (k) {
@@ -219,35 +198,22 @@ async function signCloudinary(params, apiSecret) {
 }
 
 // ---------------------------------------------------------------------------
-// Cloudinary: upload a file
-// Returns Cloudinary's JSON response, which includes:
-//   { public_id, version, type, url, secure_url, resource_type, format,
-//     bytes, original_filename, ... }
-// Throws on non-2xx response.
+// Cloudinary: upload an image (signed request)
 // ---------------------------------------------------------------------------
 async function uploadToCloudinary(file, publicId, env) {
   const timestamp = Math.floor(Date.now() / 1000);
-  const params = {
-    public_id: publicId,
-    timestamp: String(timestamp)
-  };
+  const params = { public_id: publicId, timestamp: String(timestamp) };
   const signature = await signCloudinary(params, env.CLOUDINARY_API_SECRET);
 
-  // Build the multipart/form-data request to Cloudinary.
-  // Cloudflare Workers support FormData natively.
   const formData = new FormData();
-  // The file: Cloudinary accepts a File/Blob object directly.
   formData.append('file', file, file.name);
   formData.append('public_id', publicId);
   formData.append('timestamp', String(timestamp));
   formData.append('api_key', env.CLOUDINARY_API_KEY);
   formData.append('signature', signature);
 
-  const url = 'https://api.cloudinary.com/v1_1/' + env.CLOUDINARY_CLOUD_NAME + '/auto/upload';
-  const response = await fetch(url, {
-    method: 'POST',
-    body: formData
-  });
+  const url = 'https://api.cloudinary.com/v1_1/' + env.CLOUDINARY_CLOUD_NAME + '/image/upload';
+  const response = await fetch(url, { method: 'POST', body: formData });
 
   if (!response.ok) {
     let errBody = '';
@@ -258,48 +224,101 @@ async function uploadToCloudinary(file, publicId, env) {
 }
 
 // ---------------------------------------------------------------------------
-// Cloudinary: construct the canonical download URL for a stored resource.
-// URL pattern:
-//   https://res.cloudinary.com/{cloud_name}/{resource_type}/upload/{public_id}.{format}
-// where resource_type is "image", "video", or "raw".
+// Cloudinary: signed DELETE (destroy) an asset.
+// Returns { ok: true, result } where result is 'ok' or 'not found'.
+// On HTTP failure, returns { ok: false, error }.
 // ---------------------------------------------------------------------------
-function cloudinaryDownloadUrl(meta, env) {
-  return 'https://res.cloudinary.com/' + env.CLOUDINARY_CLOUD_NAME +
-         '/' + meta.resource_type +
-         '/upload/' +
-         meta.public_id +
-         '.' + meta.format;
+async function deleteFromCloudinary(publicId, env) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const params = { public_id: publicId, timestamp: String(timestamp) };
+  const signature = await signCloudinary(params, env.CLOUDINARY_API_SECRET);
+
+  const formData = new FormData();
+  formData.append('public_id', publicId);
+  formData.append('timestamp', String(timestamp));
+  formData.append('api_key', env.CLOUDINARY_API_KEY);
+  formData.append('signature', signature);
+
+  const url = 'https://api.cloudinary.com/v1_1/' + env.CLOUDINARY_CLOUD_NAME + '/image/destroy';
+  let response;
+  try {
+    response = await fetch(url, { method: 'POST', body: formData });
+  } catch (e) {
+    return { ok: false, error: 'network: ' + (e && e.message) };
+  }
+  if (!response.ok) {
+    let body = '';
+    try { body = await response.text(); } catch (e) {}
+    return { ok: false, error: 'HTTP ' + response.status + ' ' + body.slice(0, 200) };
+  }
+  let json;
+  try { json = await response.json(); } catch (e) {
+    return { ok: false, error: 'bad-json' };
+  }
+  // result is 'ok' (deleted) or 'not found' (already gone — treat as success).
+  return { ok: true, result: json.result || 'ok' };
+}
+
+// ---------------------------------------------------------------------------
+// Cloudinary: build the URL we serve to visitors.
+//   - JPG/PNG/WEBP: a derived image via the `q_auto` transformation. Cloudinary
+//     strips EXIF/IPTC/XMP metadata from derived images by default, so the
+//     served bytes carry no embedded GPS or camera metadata.
+//   - GIF: the original asset (no transformation) so animation is preserved.
+// ---------------------------------------------------------------------------
+function cloudinaryServeUrl(meta, env) {
+  const base = 'https://res.cloudinary.com/' + env.CLOUDINARY_CLOUD_NAME + '/image/upload/';
+  if (meta.format === 'gif') {
+    return base + meta.public_id + '.gif';
+  }
+  return base + 'q_auto/' + meta.public_id + '.' + (meta.format || 'jpg');
+}
+
+// ---------------------------------------------------------------------------
+// D1: insert a new image record.
+// ---------------------------------------------------------------------------
+async function d1Insert(env, row) {
+  await env.DB.prepare(
+    'INSERT INTO images (id, public_id, filename, content_type, size, uploaded_at, expires_at, resource_type, format, deletion_status) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(
+    row.id, row.public_id, row.filename, row.content_type, row.size,
+    row.uploaded_at, row.expires_at, row.resource_type, row.format, 'pending'
+  ).run();
+}
+
+// ---------------------------------------------------------------------------
+// D1: fetch one image record by id. Returns null if not found.
+// ---------------------------------------------------------------------------
+async function d1Get(env, id) {
+  const stmt = env.DB.prepare('SELECT * FROM images WHERE id = ? LIMIT 1');
+  const res = await stmt.bind(id).first();
+  return res || null;
 }
 
 // ---------------------------------------------------------------------------
 // Handler: POST /api/upload
-// Body: multipart/form-data with field "file"
-// Response: { id, url, filename, size, contentType, uploadedAt }
+// Body: multipart/form-data
+//   - file        : the image (validated by magic bytes)
+//   - expiresIn   : 1800 | 3600 | 21600 (seconds). Defaults to 1800.
+// Response: { id, url, filename, size, contentType, uploadedAt, expiresAt, expiresIn }
 // ---------------------------------------------------------------------------
 async function handleUpload(request, env) {
   if (request.method !== 'POST') {
     return jsonResponse({ error: 'Method not allowed.' }, 405, env);
   }
-
-  // Verify configuration is in place.
   if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
-    return jsonResponse({
-      error: 'Server is not configured for uploads. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET environment variables.'
-    }, 503, env);
+    return jsonResponse({ error: 'Server is not configured for uploads (Cloudinary).' }, 503, env);
   }
-  if (!env.YORVIQUE_META) {
-    return jsonResponse({
-      error: 'Server is not configured for uploads. The YORVIQUE_META KV namespace binding is missing.'
-    }, 503, env);
+  if (!env.DB) {
+    return jsonResponse({ error: 'Server is not configured for uploads (D1 binding missing).' }, 503, env);
   }
 
-  // Rate limit (best-effort)
   const allowed = await checkRateLimit(request, env);
   if (!allowed) {
     return jsonResponse({ error: 'Too many uploads. Please try again later.' }, 429, env);
   }
 
-  // Parse multipart form.
   let formData;
   try {
     formData = await request.formData();
@@ -307,136 +326,167 @@ async function handleUpload(request, env) {
     return jsonResponse({ error: 'Invalid request body.' }, 400, env);
   }
   const file = formData.get('file');
-  const validation = validateUpload(file, env);
-  if (!validation.ok) {
-    return jsonResponse({ error: validation.error }, validation.status || 400, env);
-  }
 
+  // Expiration: read + validate the client's choice.
+  let expiresIn = parseInt(formData.get('expiresIn') || String(DEFAULT_EXPIRY), 10);
+  if (!EXPIRY_OPTIONS.has(expiresIn)) expiresIn = DEFAULT_EXPIRY;
+
+  const v = await validateImage(file, env);
+  if (!v.ok) {
+    return jsonResponse({ error: v.error }, v.status || 400, env);
+  }
   const safeName = sanitiseFilename(file.name);
   if (!safeName) {
     return jsonResponse({ error: 'Invalid filename.' }, 400, env);
   }
 
-  let contentType = (file.type || 'application/octet-stream').toLowerCase();
-  if (FORBIDDEN_TYPES.has(contentType)) {
-    return jsonResponse({ error: 'This file type is not allowed.' }, 415, env);
-  }
-  if (!contentType) contentType = 'application/octet-stream';
-
-  // Generate our random shareable ID and the corresponding Cloudinary public_id.
   const id = randomId();
   const cloudinaryPublicId = CLOUDINARY_PUBLIC_ID_PREFIX + id;
 
-  // Upload to Cloudinary with a signed request.
   let cloudinaryResponse;
   try {
     cloudinaryResponse = await uploadToCloudinary(file, cloudinaryPublicId, env);
   } catch (e) {
-    return jsonResponse({
-      error: 'Upload failed. The storage backend rejected the file.'
-    }, 502, env);
+    return jsonResponse({ error: 'Upload failed. The storage backend rejected the image.' }, 502, env);
   }
 
-  // Build the metadata record we'll store in KV.
-  const meta = {
-    filename: safeName,
-    contentType: contentType,
-    size: Number(cloudinaryResponse.bytes || file.size),
-    uploadedAt: Date.now(),
-    resource_type: cloudinaryResponse.resource_type, // 'image' | 'video' | 'raw'
+  const uploadedAt = Date.now();
+  const expiresAt = uploadedAt + (expiresIn * 1000);
+
+  const row = {
+    id: id,
     public_id: cloudinaryResponse.public_id,
-    format: cloudinaryResponse.format
+    filename: safeName,
+    content_type: v.contentType,
+    size: Number(cloudinaryResponse.bytes || file.size),
+    uploaded_at: uploadedAt,
+    expires_at: expiresAt,
+    resource_type: cloudinaryResponse.resource_type || 'image',
+    format: cloudinaryResponse.format || v.format
   };
 
-  // Store metadata in KV. The KV key is namespaced with "yorvique:" so the
-  // same namespace could be shared with other apps in the future.
+  // D1 is the source of truth.
   try {
-    await env.YORVIQUE_META.put('yorvique:' + id, JSON.stringify(meta));
+    await d1Insert(env, row);
   } catch (e) {
-    // We've already uploaded the file to Cloudinary but can't record it.
-    // Best-effort: return an error. (The orphaned Cloudinary resource will
-    // sit there until manually purged or until Cloudinary's retention policy
-    // removes it — see the deployment guide for setting retention rules.)
-    return jsonResponse({ error: 'Upload succeeded but metadata could not be stored.' }, 503, env);
+    // We've uploaded to Cloudinary but can't record it. Best-effort: try to
+    // delete the orphaned asset, then return an error.
+    try { await deleteFromCloudinary(cloudinaryPublicId, env); } catch (ee) {}
+    return jsonResponse({ error: 'Upload succeeded but the record could not be stored.' }, 503, env);
   }
 
   return jsonResponse({
     id: id,
-    url: '/d/' + id,
+    url: '/i/' + id,
     filename: safeName,
-    size: meta.size,
-    contentType: contentType,
-    uploadedAt: meta.uploadedAt
+    size: row.size,
+    contentType: v.contentType,
+    uploadedAt: uploadedAt,
+    expiresAt: expiresAt,
+    expiresIn: expiresIn
   }, 201, env);
 }
 
 // ---------------------------------------------------------------------------
-// Handler: GET /api/meta/:id  -> JSON metadata (does NOT stream the file)
+// Handler: GET /api/meta/:id -> JSON metadata (does NOT stream the image)
 // ---------------------------------------------------------------------------
 async function handleMeta(id, request, env) {
   if (!id || !/^[A-Za-z0-9_-]{10,30}$/.test(id)) {
     return jsonResponse({ error: 'Invalid id.' }, 400, env);
   }
-  if (!env.YORVIQUE_META) {
-    return jsonResponse({ error: 'Storage backend unavailable.' }, 503, env);
+  const row = await d1Get(env, id);
+  const now = Date.now();
+  if (row) {
+    return jsonResponse({
+      id: id,
+      filename: row.filename || 'image',
+      size: Number(row.size || 0),
+      contentType: row.content_type || 'application/octet-stream',
+      uploadedAt: Number(row.uploaded_at || 0),
+      expiresAt: Number(row.expires_at || 0),
+      expired: now >= Number(row.expires_at || 0)
+    }, 200, env);
   }
-  let metaRaw;
-  try {
-    metaRaw = await env.YORVIQUE_META.get('yorvique:' + id);
-  } catch (e) {
-    return jsonResponse({ error: 'Storage backend unavailable.' }, 503, env);
+  // Legacy fallback: a pre-migration KV entry with no expiration.
+  if (env.YORVIQUE_META) {
+    try {
+      const metaRaw = await env.YORVIQUE_META.get('yorvique:' + id);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw);
+        return jsonResponse({
+          id: id,
+          filename: meta.filename || 'image',
+          size: Number(meta.size || 0),
+          contentType: meta.contentType || 'application/octet-stream',
+          uploadedAt: Number(meta.uploaded_at || 0),
+          expiresAt: 0,
+          expired: false
+        }, 200, env);
+      }
+    } catch (e) {}
   }
-  if (!metaRaw) {
-    return jsonResponse({ error: 'File not found or expired.' }, 404, env);
-  }
-  let meta;
-  try { meta = JSON.parse(metaRaw); } catch (e) {
-    return jsonResponse({ error: 'Metadata corrupted.' }, 500, env);
-  }
-  return jsonResponse({
-    id: id,
-    filename: meta.filename || 'file',
-    size: Number(meta.size || 0),
-    contentType: meta.contentType || 'application/octet-stream',
-    uploadedAt: Number(meta.uploadedAt || 0)
-  }, 200, env);
+  return jsonResponse({ error: 'Image not found or expired.' }, 404, env);
 }
 
 // ---------------------------------------------------------------------------
-// Handler: GET /d/:id  -> stream the file from Cloudinary to the visitor
-// The visitor never sees the Cloudinary URL — the worker proxies the request
-// through your own domain so the shareable link stays as
-//   https://yorvique.pages.dev/d/{id}
-// and we can enforce safe response headers.
+// Handler: GET /i/:id  (PRIMARY share link) and GET /d/:id (LEGACY alias)
+// Serves the actual image inline with the correct Content-Type.
+// EXIF-stripped for JPG/PNG/WEBP; GIF served as-is to preserve animation.
+// Returns 410 Gone the moment expires_at has passed — BEFORE the cleanup
+// worker has run — so expired images stop being accessible immediately.
 // ---------------------------------------------------------------------------
-async function handleDownload(id, request, env) {
+async function handleImage(id, request, env) {
   if (!id || !/^[A-Za-z0-9_-]{10,30}$/.test(id)) {
     return new Response('Not found.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
-  if (!env.YORVIQUE_META || !env.CLOUDINARY_CLOUD_NAME) {
+  if (!env.CLOUDINARY_CLOUD_NAME) {
     return new Response('Storage backend unavailable.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
 
-  // Read metadata from KV.
-  let metaRaw;
-  try {
-    metaRaw = await env.YORVIQUE_META.get('yorvique:' + id);
-  } catch (e) {
-    return new Response('Storage backend unavailable.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  }
-  if (!metaRaw) {
-    return new Response('File not found or expired.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  }
-  let meta;
-  try { meta = JSON.parse(metaRaw); } catch (e) {
-    return new Response('Metadata corrupted.', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  const row = await d1Get(env, id);
+  const now = Date.now();
+
+  if (row) {
+    // Expiration enforcement — immediate, before any Cloudinary fetch.
+    if (now >= Number(row.expires_at || 0)) {
+      return new Response('This image link has expired.', {
+        status: 410,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    // If already deleted from Cloudinary, treat as gone.
+    if (row.deletion_status === 'deleted') {
+      return new Response('This image link has expired.', { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    return serveCloudinaryImage(row, request, env);
   }
 
-  // Construct the Cloudinary URL for the stored resource.
-  const cloudinaryUrl = cloudinaryDownloadUrl(meta, env);
+  // Legacy KV fallback (pre-migration uploads with no expiration).
+  if (env.YORVIQUE_META) {
+    try {
+      const metaRaw = await env.YORVIQUE_META.get('yorvique:' + id);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw);
+        return serveCloudinaryImage({
+          public_id: meta.public_id,
+          format: meta.format,
+          content_type: meta.contentType,
+          filename: meta.filename,
+          deletion_status: 'pending'
+        }, request, env);
+      }
+    } catch (e) {}
+  }
 
-  // Fetch the file from Cloudinary. We pass a Range header through if the
-  // visitor requested one, so large files / videos can stream properly.
+  return new Response('Image not found or expired.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}
+
+// ---------------------------------------------------------------------------
+// Fetch the (derived, EXIF-stripped) image from Cloudinary and stream it back
+// inline with safe headers.
+// ---------------------------------------------------------------------------
+async function serveCloudinaryImage(meta, request, env) {
+  const cloudinaryUrl = cloudinaryServeUrl(meta, env);
   const upstreamReq = new Request(cloudinaryUrl, {
     method: 'GET',
     headers: { 'Range': request.headers.get('Range') || '' }
@@ -448,55 +498,87 @@ async function handleDownload(id, request, env) {
     return new Response('Storage backend unavailable.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
   if (upstream.status === 404) {
-    return new Response('File not found or expired.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response('Image not found or expired.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
   if (!upstream.ok && upstream.status !== 206) {
     return new Response('Storage backend error.', { status: 502, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   }
 
-  // Build response headers.
   const headers = new Headers();
-  const contentType = (meta.contentType || 'application/octet-stream').toLowerCase();
+  const contentType = (meta.content_type || 'application/octet-stream').toLowerCase();
   headers.set('Content-Type', contentType);
-  // Pass through Content-Length and Content-Range from Cloudinary so
-  // partial-content (206) responses work for video/audio streaming.
   if (upstream.headers.has('Content-Length')) {
     headers.set('Content-Length', upstream.headers.get('Content-Length'));
   }
   if (upstream.headers.has('Content-Range')) {
     headers.set('Content-Range', upstream.headers.get('Content-Range'));
   }
-  headers.set('Cache-Control', 'private, no-store');
+  // Images are served INLINE so a direct link resolves to the actual image.
+  headers.set('Cache-Control', 'public, max-age=300, must-revalidate');
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'DENY');
-  headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+  headers.set('X-Frame-Options', 'SAMEORIGIN'); // allow embedding in AI tool iframes
+  headers.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
   headers.set('Referrer-Policy', 'no-referrer');
 
-  // Decide disposition: inline only for known-safe types, otherwise attachment.
-  const safeInline = INLINE_TYPES.has(contentType) && !contentType.includes('svg');
-  const dispositionType = safeInline ? 'inline' : 'attachment';
-
-  const filename = meta.filename || 'file';
-  const safeAscii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '').slice(0, 150) || 'file';
+  const filename = meta.filename || 'image';
+  const safeAscii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '').slice(0, 150) || 'image';
   const encoded = encodeURIComponent(filename);
-  headers.set(
-    'Content-Disposition',
-    dispositionType + '; filename="' + safeAscii + '"; filename*=UTF-8\'\'' + encoded
-  );
+  headers.set('Content-Disposition', 'inline; filename="' + safeAscii + '"; filename*=UTF-8\'\'' + encoded);
 
-  // Stream the response body through. The worker does NOT buffer the whole
-  // file in memory — Cloudflare Workers can stream response bodies.
-  return new Response(upstream.body, {
-    status: upstream.status, // 200 or 206 for partial content
-    headers: headers
-  });
+  return new Response(upstream.body, { status: upstream.status, headers: headers });
 }
 
 // ---------------------------------------------------------------------------
-// Handler: DELETE /api/delete/:id  (not enabled)
+// Handler: POST /_api/cleanup  (secret-protected, called by the cron Worker)
+// Finds expired-but-not-deleted rows, deletes them from Cloudinary, updates
+// D1 status. Safe to run repeatedly. Returns a JSON summary.
 // ---------------------------------------------------------------------------
-async function handleDelete(id, request, env) {
-  return jsonResponse({ error: 'Deletion is not enabled.' }, 501, env);
+async function handleCleanup(request, env) {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed.' }, 405, env);
+  }
+  const provided = request.headers.get('X-Cron-Secret') || '';
+  const expected = env.CRON_SECRET || '';
+  if (!expected || provided !== expected) {
+    return jsonResponse({ error: 'Unauthorized.' }, 401, env);
+  }
+  if (!env.DB || !env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+    return jsonResponse({ error: 'Cleanup not configured.' }, 503, env);
+  }
+
+  const now = Date.now();
+  const res = await env.DB.prepare(
+    'SELECT id, public_id, deletion_attempts FROM images ' +
+    'WHERE deletion_status = ? AND expires_at < ? AND deletion_attempts < ? ' +
+    'ORDER BY expires_at ASC LIMIT ?'
+  ).bind('pending', now, CLEANUP_MAX_ATTEMPTS, CLEANUP_BATCH).all();
+
+  const rows = (res && res.results) || [];
+  let deleted = 0, failed = 0;
+
+  for (const row of rows) {
+    const del = await deleteFromCloudinary(row.public_id, env);
+    if (del.ok && (del.result === 'ok' || del.result === 'not found')) {
+      await env.DB.prepare(
+        'UPDATE images SET deletion_status = ?, deleted_at = ?, deletion_attempts = deletion_attempts + 1 WHERE id = ?'
+      ).bind('deleted', Date.now(), row.id).run();
+      if (env.YORVIQUE_META) {
+        try { await env.YORVIQUE_META.delete('yorvique:' + row.id); } catch (e) {}
+      }
+      deleted++;
+    } else {
+      await env.DB.prepare(
+        'UPDATE images SET deletion_attempts = deletion_attempts + 1, last_deletion_error = ? WHERE id = ?'
+      ).bind(String(del.error || 'unknown').slice(0, 300), row.id).run();
+      if ((Number(row.deletion_attempts) + 1) >= CLEANUP_MAX_ATTEMPTS) {
+        await env.DB.prepare('UPDATE images SET deletion_status = ? WHERE id = ?')
+          .bind('failed', row.id).run();
+      }
+      failed++;
+    }
+  }
+
+  return jsonResponse({ ok: true, processed: rows.length, deleted: deleted, failed: failed, at: now }, 200, env);
 }
 
 // ---------------------------------------------------------------------------
@@ -515,7 +597,7 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, X-Cron-Secret',
           'Access-Control-Max-Age': '86400'
         }
       });
@@ -533,70 +615,50 @@ export default {
     if (path === '/api/upload') {
       return handleUpload(request, env);
     }
-
     if (path.startsWith('/api/meta/')) {
-      const id = path.slice('/api/meta/'.length);
-      return handleMeta(id, request, env);
+      return handleMeta(path.slice('/api/meta/'.length), request, env);
     }
-
-    if (path.startsWith('/api/delete/')) {
-      return handleDelete(path.slice('/api/delete/'.length), request, env);
+    // Primary image link
+    if (path.startsWith('/i/')) {
+      return handleImage(path.slice(3), request, env);
     }
-
+    // Legacy download alias (same handler)
     if (path.startsWith('/d/')) {
-      return handleDownload(path.slice(3), request, env);
+      return handleImage(path.slice(3), request, env);
+    }
+    // Secret-protected cleanup endpoint for the cron Worker
+    if (path === '/_api/cleanup') {
+      return handleCleanup(request, env);
     }
 
     // Static asset fallback (Cloudflare Pages auto-injects env.ASSETS).
-    // This also handles pretty routes: if the path has no file extension,
-    // we try the path + '.html' as a fallback (so /privacy → /privacy.html,
-    // /terms → /terms.html, etc.).
     if (env && env.ASSETS) {
-      // Try the exact path first.
       let assetResp;
       try {
         assetResp = await env.ASSETS.fetch(request);
       } catch (e) {
         assetResp = new Response('Asset fetch failed.', { status: 500 });
       }
-
-      // If not found and the path has no extension, try .html (pretty routes).
       if (assetResp.status === 404 && path !== '/' && !/\.[a-zA-Z0-9]+$/.test(path)) {
         try {
           const htmlUrl = new URL(path + '.html', url);
-          const htmlReq = new Request(htmlUrl, {
-            method: request.method,
-            headers: request.headers
-          });
+          const htmlReq = new Request(htmlUrl, { method: request.method, headers: request.headers });
           assetResp = await env.ASSETS.fetch(htmlReq);
-        } catch (e) {
-          // Keep the original 404 response.
-        }
+        } catch (e) { /* keep 404 */ }
       }
       if (assetResp.status !== 404) return assetResp;
-
-      // Final fallback to the custom 404 page (status preserved).
       try {
-        const notFoundReq = new Request(new URL('/404.html', url), {
-          method: 'GET',
-          headers: request.headers
-        });
+        const notFoundReq = new Request(new URL('/404.html', url), { method: 'GET', headers: request.headers });
         const notFoundResp = await env.ASSETS.fetch(notFoundReq);
         if (notFoundResp && notFoundResp.status !== 404) {
-          return new Response(notFoundResp.body, {
-            status: 404,
-            headers: notFoundResp.headers
-          });
+          return new Response(notFoundResp.body, { status: 404, headers: notFoundResp.headers });
         }
-      } catch (e) {
-        // Fall through to the plain-text 404 below.
-      }
+      } catch (e) {}
       return new Response('Not found.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     }
 
     return new Response('YORVIQUE worker is running, but no ASSETS binding was found.', {
-      status: 500,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
     });
   }
 };

@@ -17,7 +17,9 @@
  * ============================================================================
  */
 
-const CACHE_VERSION = 'yorvique-v1';
+const CACHE_VERSION = 'yorvique-v2';
+const SHARE_TARGET_CACHE = 'yorvique-share-target';
+const SHARE_TARGET_KEY = 'shared-image';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -93,15 +95,46 @@ self.addEventListener('activate', function (event) {
 // ---------------------------------------------------------------------------
 self.addEventListener('fetch', function (event) {
   const request = event.request;
+  const url = new URL(request.url);
+
+  // --- Web Share Target (incoming sharing) ---
+  // When another app shares an image into YORVIQUE, the OS POSTs the file to
+  // /share-target (declared in the manifest). We stash the image in a
+  // dedicated cache and redirect to /?shared=1, where app.js picks it up and
+  // feeds it into the normal upload flow. Supported on Android/Chrome OS;
+  // iOS Safari does not implement Web Share Target — those users fall back to
+  // the normal file picker, which always works.
+  if (request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith((async function () {
+      try {
+        const formData = await request.formData();
+        const file = formData.get('image');
+        if (file) {
+          const cache = await caches.open(SHARE_TARGET_CACHE);
+          // Wipe any previous shared file first so only one is ever waiting.
+          const keys = await cache.keys();
+          await Promise.all(keys.map(function (k) { return cache.delete(k); }));
+          await cache.put(SHARE_TARGET_KEY, new Response(file, {
+            headers: {
+              'Content-Type': file.type || 'application/octet-stream',
+              'X-Shared-Filename': file.name || 'shared-image'
+            }
+          }));
+        }
+      } catch (e) { /* fall through to redirect regardless */ }
+      return Response.redirect('/?shared=1', 303);
+    })());
+    return;
+  }
+
   // Only handle GET requests; let everything else pass through.
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
   // Skip cross-origin requests (e.g. Google Fonts). The browser handles them.
   if (url.origin !== self.location.origin) return;
 
-  // NEVER cache API or download endpoints — they need a live backend.
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/d/')) {
+  // NEVER cache API, image or download endpoints — they need a live backend.
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/i/') || url.pathname.startsWith('/d/') || url.pathname === '/_api/cleanup') {
     // Network-only: just fetch.
     event.respondWith(fetch(request));
     return;
