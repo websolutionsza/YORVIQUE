@@ -24,10 +24,10 @@
   window.YORVIQUE_CONFIG = {
     brand: {
       name: 'YORVIQUE',
-      tagline: 'Your images. Your links. Your way.',
+      tagline: 'Let AI see your images. Just share a link.',
       description:
-        'Temporary image sharing, made simple. Upload an image, generate a link and send it wherever it needs to go. No account needed.',
-      microcopy: 'Upload an image. Get a link. Move on.',
+        'AI image link generator. Upload an image, generate a direct image URL, and share it with a compatible AI assistant that supports retrieving external images. Temporary links auto-expire. No account needed.',
+      microcopy: 'Upload. Copy. Share.',
       copyrightYear: 2026
     },
 

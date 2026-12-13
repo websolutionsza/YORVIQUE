@@ -1182,3 +1182,172 @@ img, svg { display: block; max-width: 100%; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================================
+   ADDITIONS — AI-first repositioning, responsive fixes, mobile zoom fix
+   (Appended; existing rules above are unchanged. Visual identity preserved:
+   same cream/navy/lime/teal palette, Space Grotesk / DM Sans, radii, shadows.)
+   ============================================================================ */
+
+/* Hero tagline — overrides .hero-copy > p:not(.eyebrow) by equal specificity
+   + later source order, so it reads as a bold accent line, not muted body. */
+.hero-copy > p.tagline {
+  margin: 14px 0 0;
+  max-width: none;
+  color: var(--navy);
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(1.05rem, 2.2vw, 1.4rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* ---------------------------- AI IMAGE-SHARING SECTION --------------------- */
+.ai-section { padding-top: 108px; }
+
+/* Visual flow: UPLOAD → LINK → SHARE WITH AI → AI RETRIEVES IMAGE */
+.ai-flow {
+  list-style: none;
+  margin: 56px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.ai-flow-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+.ai-flow-step:hover { transform: translateY(-4px); box-shadow: var(--shadow-small); }
+.ai-flow-step::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 20px;
+  width: 32px; height: 3px;
+  border-radius: 0 0 99px 99px;
+  background: var(--lime);
+}
+.ai-flow-num {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--teal);
+}
+.ai-flow-icon {
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: var(--lime-soft);
+  color: var(--navy);
+}
+.ai-flow-icon svg { width: 22px; height: 22px; }
+.ai-flow-step strong {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.ai-flow-step strong + span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Explanation cards (the 5 points + "you don't have to wait") */
+.ai-explain {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-top: 64px;
+}
+.ai-explain-card {
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+.ai-explain-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-small); }
+.ai-explain-card h3 {
+  margin: 0 0 12px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.ai-explain-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* Compatibility disclaimer */
+.ai-disclaimer {
+  margin: 40px 0 0;
+  padding: 20px 24px;
+  border-left: 3px solid var(--lime);
+  background: rgba(200, 239, 69, 0.10);
+  border-radius: 0 12px 12px 0;
+  color: #4D5666;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.ai-disclaimer strong { color: var(--navy); }
+
+/* ---------------------------- TABLET (641–960px) -------------------------- *
+ * Guarded with (min-width: 641px) so it NEVER overrides the existing
+ * <=640px rules below it. Switches 3/4-col grids to 2-col on tablets.        */
+@media (max-width: 960px) and (min-width: 641px) {
+  .feature-grid { grid-template-columns: repeat(2, 1fr); }
+  .steps-grid { grid-template-columns: repeat(2, 1fr); }
+  .ai-flow { grid-template-columns: repeat(2, 1fr); }
+  .ai-explain { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ---------------------------- MOBILE (<=640px) additions ------------------ *
+ * Appended after the existing <=640px block; same breakpoint, later source
+ * order, so these win on equal specificity and refine (never revert) it.     */
+@media (max-width: 640px) {
+  /* Slightly smaller hero h1 so the longer AI-first headline wraps tidily
+     on 375px phones without horizontal overflow. Words still wrap normally. */
+  .hero h1 { font-size: clamp(2.6rem, 11vw, 4rem); }
+
+  /* AI section: stack to a single column on phones */
+  .ai-flow { grid-template-columns: 1fr; }
+  .ai-explain { grid-template-columns: 1fr; }
+  .ai-flow-step { padding: 20px 18px; }
+  .ai-explain-card { padding: 22px; }
+  .ai-disclaimer { padding: 16px 18px; }
+
+  /* Larger tap targets — easier to hit with a thumb, meets 40px guidance */
+  .expiry-option { padding: 10px 14px; min-height: 40px; }
+  .file-remove { width: 36px; height: 36px; }
+  .share-action { padding: 11px 14px; min-height: 40px; }
+}
+
+/* ---------------------------- MOBILE ZOOM FIX (Sec 7) --------------------- *
+ * iOS Safari auto-zooms on focus when an input's font-size is < 16px. Bump
+ * focusable text inputs to 16px on phones. The viewport meta keeps
+ * user-scalable enabled (no user-scalable=no), so pinch-zoom is preserved.   */
+@media (max-width: 640px) {
+  .share-url,
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  input[type="url"],
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
