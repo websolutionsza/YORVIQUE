@@ -3,10 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="YORVIQUE privacy policy — what we collect, why we collect it, and the choices you have.">
+    <meta name="description" content="YORVIQUE privacy policy — what we collect, how uploaded images are stored (Cloudinary + Cloudflare D1), how temporary links expire, and your choices under POPIA.">
     <meta name="theme-color" content="#202638">
     <meta name="application-name" content="YORVIQUE">
-    <title>Privacy policy — YORVIQUE</title>
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://yorvique.pages.dev/privacy">
+    <title>Privacy Policy — YORVIQUE</title>
 
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -20,24 +22,77 @@
     <link rel="stylesheet" href="/assets/css/styles.css">
   </head>
   <body>
-    <header class="site-header"><div class="container header-inner"><a class="brand" href="/" aria-label="YORVIQUE home"><img class="brand-logo" src="/yorvique.png" alt="YORVIQUE logo" width="36" height="36"><span class="brand-name">YORVIQUE</span></a><button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" data-menu-toggle><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><nav class="primary-nav" aria-label="Primary navigation" data-nav><a href="/#how-it-works">How it works</a><a href="/#why-yorvique">Why YORVIQUE</a><a href="/privacy" aria-current="page">Privacy</a><a class="nav-cta" href="/#drop">Make a drop <span aria-hidden="true">↗</span></a></nav><div class="nav-actions"></div></div></header>
+    <header class="site-header"><div class="container header-inner"><a class="brand" href="/" aria-label="YORVIQUE home"><img class="brand-logo" src="/yorvique.png" alt="YORVIQUE logo" width="36" height="36"><span class="brand-name">YORVIQUE</span></a><button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" data-menu-toggle><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><nav class="primary-nav" aria-label="Primary navigation" data-nav><a href="/#ai-sharing">AI image sharing</a><a href="/#how-it-works">How it works</a><a href="/#why-yorvique">Why YORVIQUE</a><a href="/privacy" aria-current="page">Privacy</a><a class="nav-cta" href="/#drop-zone">Share an image <span aria-hidden="true">↗</span></a></nav><div class="nav-actions"></div></div></header>
     <main>
-      <section class="legal-hero"><div class="container"><p class="eyebrow">The fine print, made readable</p><h1>Privacy, without the fog.</h1><p>We keep YORVIQUE simple, and we try to keep this page that way too. Here is what we collect, why we collect it, and the choices you have.</p></div></section>
+      <section class="legal-hero"><div class="container"><p class="eyebrow">The fine print, made readable</p><h1>Privacy policy.</h1><p>YORVIQUE lets you upload an image and share it through a direct link — often with an AI assistant. This policy explains what is collected, how uploaded images are stored, what happens when a link expires, and the choices you have. It is written in plain language so you can understand it without a lawyer.</p></div></section>
       <section class="legal-layout container">
-        <aside class="legal-aside"><p>On this page</p><a href="#collect">What we collect</a><a href="#use">How we use it</a><a href="#choices">Your choices</a><a href="#contact">Contact</a></aside>
+        <aside class="legal-aside"><p>On this page</p><a href="#summary">Summary</a><a href="#collect">What we collect</a><a href="#storage">How images are stored</a><a href="#links">How links work</a><a href="#expiry">Expiry and deletion</a><a href="#ai">Sharing with AI</a><a href="#logs">Technical info and logs</a><a href="#third-parties">Third-party services</a><a href="#choices">Your choices and POPIA</a><a href="#retention">Retention</a><a href="#children">Children</a><a href="#changes">Changes</a><a href="#contact">Contact</a></aside>
         <article class="legal-content">
-          <p><strong>Last updated: November 2, 2026</strong></p>
-          <h2 id="collect">What we collect</h2>
-          <p>YORVIQUE is designed to let you share files without creating an account. When you upload a file, the file is transmitted to our storage backend (Cloudflare R2) so that the shareable link can retrieve it from anywhere. The file is stored under a cryptographically random identifier and is only accessible to people who have the link.</p>
-          <p>When you visit the website, standard technical information may be processed by our hosting provider, such as your browser type, approximate location, device information, and request logs. We use this information to keep the site reliable and secure.</p>
-          <h2 id="use">How we use it</h2>
-          <p>We use technical information to operate, protect, and improve YORVIQUE. We do not sell personal information, and we do not use the upload interaction to build advertising profiles.</p>
-          <p>If we introduce account-based features in the future, we will update this policy before those features collect or store additional information.</p>
-          <h2 id="choices">Your choices</h2>
-          <p>You can browse this site without an account. You can also choose not to upload a file. If you have uploaded a file and want it removed before its link expires, contact us with the shareable URL and we will review the request.</p>
-          <p>Your browser settings may let you control cookies, local storage, and certain analytics technologies.</p>
+          <p><strong>Last updated: December 13, 2026</strong></p>
+
+          <h2 id="summary">Summary</h2>
+          <p>You do not need an account to use YORVIQUE, and we do not ask you for personal details such as your name, email address or phone number in order to upload an image. When you upload, the image is stored by a third-party media service (Cloudinary) and a record of that image is kept in a Cloudflare database (D1) so the link can work and so the image can be deleted on schedule. Anyone who has a shareable link can view the image while it is live. Links are temporary and expire automatically; after expiry the underlying image is deleted from storage, subject to the short caching and backup realities described below.</p>
+
+          <h2 id="collect">What we collect — and what we do not</h2>
+          <p><strong>Image content you upload.</strong> When you choose to upload an image, the image file and its filename are transmitted to YORVIQUE so we can store it and serve it back through the link you share. The filename is sanitised (path information is removed) and used only to set a sensible download name if someone saves the image.</p>
+          <p><strong>Image metadata we record.</strong> For each upload we store a record containing: a random identifier, the storage location of the image, the sanitised filename, the verified content type, the file size, the upload time, the expiry time, and a deletion-status field. This record lets the link resolve, lets the system enforce expiry, and lets the scheduled cleanup process delete the right asset at the right time.</p>
+          <p><strong>Technical request information.</strong> Standard technical information associated with your visit — such as IP address, browser type, device type, approximate region, and request details — may be processed by our hosting and security provider (Cloudflare) for the purposes described in the <a href="#logs">Technical information and logs</a> section.</p>
+          <p><strong>What we do not collect.</strong> We do not require you to register, log in, or provide an email address to upload an image. We do not build advertising profiles from uploads, and we do not sell personal information. We do not run our own analytics on the image content, and we do not pass your images through our own AI analysis. The contact email address shown on this site is for support and abuse reports; it is not collected from you unless you choose to email us.</p>
+
+          <h2 id="storage">How uploaded images are stored</h2>
+          <p>YORVIQUE itself does not own its own image servers. Uploaded images are stored and delivered by Cloudinary, a third-party media storage and delivery service. The bytes of your image live in Cloudinary under a random identifier. When someone opens your shareable link, YORVIQUE fetches the image from Cloudinary and streams it back to them with the correct content type.</p>
+          <p>A separate record about the image (not the image itself) is kept in Cloudflare D1, a serverless SQLite database operated by Cloudflare. This record is the system's source of truth for whether a link is live, when it expires, and whether the underlying image has been deleted. A Cloudflare KV namespace is also retained as a read-only fallback for links created before this database existed; it is not written to for new uploads.</p>
+          <p>The website and the upload/serve logic are hosted on Cloudflare Pages. Cloudflare therefore acts as our hosting, security and database provider. Cloudinary acts as our image storage and delivery provider. Both are independent controllers or processors of the data they handle, under their own privacy policies.</p>
+          <p>For JPG, PNG and WEBP images, YORVIQUE serves a derived version with embedded metadata (such as EXIF, IPTC and XMP) stripped, so camera and location metadata is not delivered to people who open the link. GIF images are served as uploaded so that animation is preserved; any metadata embedded in a GIF would therefore be delivered with it.</p>
+
+          <h2 id="links">How access through shareable links works</h2>
+          <p>Each image receives a long, random link identifier. There is no access control beyond the secrecy of the link itself — there are no passwords and no permissions to manage. This means that <strong>anyone who obtains a working shareable link may be able to access the associated image</strong> while that link is live, including people you did not intend to share it with if the link is leaked, forwarded, or published.</p>
+          <p>Treat a YORVIQUE link the way you would treat any direct image URL: only share it with parties you are comfortable having the image. If a link has been shared more widely than you intended, the most effective response is to wait for expiry (or request earlier removal — see <a href="#choices">Your choices</a>), since the link cannot be selectively revoked for one person without expiring it for everyone.</p>
+
+          <h2 id="expiry">Temporary storage, expiry and deletion</h2>
+          <p>When you upload an image you choose how long it stays live: 30 minutes, 1 hour, or 6 hours. The countdown begins when the upload completes. At the moment the chosen duration elapses, the shareable link immediately stops working — requests for it return a "link expired" response rather than the image, even before any cleanup process has run.</p>
+          <p>Shortly after expiry, a scheduled cleanup process deletes the underlying image from Cloudinary storage and updates the database record to show that deletion has occurred. Cleanup runs on a regular schedule (approximately every five minutes) and retries failed deletions a limited number of times before marking a record as failed for investigation.</p>
+          <p><strong>What "deleted" means here, and what it does not mean.</strong> Once cleanup succeeds, the image asset is destroyed in Cloudinary storage and can no longer be served through YORVIQUE. However, we do not claim that deletion is instantaneous or absolute in every layer, because:</p>
+          <ul>
+            <li>Served images carry a short caching directive so that browsers and content-delivery networks can reuse recently fetched copies. After expiry, a cached copy could in principle be served for a brief additional window (kept short by design, on the order of a minute) before caches revalidate against the expired link. The expired-link response itself is marked non-cacheable.</li>
+            <li>Cloudinary, Cloudflare and any other infrastructure provider may retain their own internal caches, backups or logs for operational purposes and according to their own retention practices, over which YORVIQUE does not have direct control.</li>
+            <li>The database record about the image (metadata such as the filename, size, content type and timestamps) is retained after the image bytes are deleted, for record-keeping, abuse response and operational integrity.</li>
+          </ul>
+          <p>Accordingly, we do not represent that images are end-to-end encrypted, that they are inaccessible to the service operator or to the infrastructure providers who store and deliver them, or that every copy is automatically erased from every cache and backup the instant a link expires. What we do commit to is: the link stops resolving promptly at expiry, and the stored image is deleted from primary storage on a regular schedule.</p>
+
+          <h2 id="ai">Sharing links with AI assistants and other platforms</h2>
+          <p>YORVIQUE is designed to help you share images with AI assistants through direct links. When you paste a YORVIQUE link into an AI conversation or prompt, the receiving platform may retrieve and process the image under <strong>its own privacy policy and terms</strong>, not ours. We do not control which platforms can fetch external images, whether they cache retrieved images, how long they retain them, or how they use them.</p>
+          <p>If you share an image with an AI assistant, you should assume that platform may download, store, and process the image independently of YORVIQUE's expiry and deletion. Expiring or deleting the image on YORVIQUE does not recall or delete any copy that a third-party platform has already retrieved. YORVIQUE does not bypass another platform's security restrictions, upload limits or usage policies — it simply hosts your image at a link you choose to share.</p>
+
+          <h2 id="logs">Technical information and server logs</h2>
+          <p>To keep the service reliable and secure, our hosting provider may log standard technical information about requests, such as IP address, timestamp, the path requested, browser and device type, HTTP status, and similar request metadata. This information is used for purposes such as operating the service, enforcing rate limits (uploads are limited per IP address per hour), defending against abuse, and investigating security or policy violations.</p>
+          <p>YORVIQUE itself does not maintain a separate analytics or tracking system that profiles you across visits. The site does not require cookies to function. Your browser may store local data (such as the service worker cache that lets the app load offline) which you can clear through your browser settings.</p>
+
+          <h2 id="third-parties">Third-party services and infrastructure providers</h2>
+          <p>The following third parties process information as part of operating YORVIQUE:</p>
+          <ul>
+            <li><strong>Cloudflare</strong> — hosts the website and the upload/serve logic (Cloudflare Pages), operates the database that stores image records (Cloudflare D1) and the legacy read-only key-value store (Cloudflare KV), and provides edge networking, security and rate limiting. Cloudflare processes request data and database contents under its own privacy policy.</li>
+            <li><strong>Cloudinary</strong> — stores and delivers the image bytes you upload, and deletes them when cleanup runs. Cloudinary processes uploaded image data under its own privacy policy.</li>
+          </ul>
+          <p>We do not knowingly share your uploaded images or the associated records with any other third party for advertising or commercial profiling. Where a third-party provider acts as a processor on our behalf, we rely on that provider's terms and practices; where it acts as an independent controller of data it receives (for example, an AI platform you share a link with), that relationship is governed by the third party's own policies.</p>
+
+          <h2 id="choices">Your choices, rights and POPIA</h2>
+          <p>You can use the site without providing any personal information. You can decline to upload an image at any time. Because links are temporary, most images are removed automatically through expiry and scheduled deletion without any action from you.</p>
+          <p>If you have uploaded an image and want it removed before its link expires, email <a href="mailto:websolutionssa.team@gmail.com"><strong>websolutionssa.team@gmail.com</strong></a> with the shareable URL. We will review the request and, where we can verify the request relates to a live image, expedite its deletion. We may also remove content without notice where it appears to breach our <a href="/terms">Terms</a> or applicable law.</p>
+          <p>YORVIQUE is operated with awareness of the South African Protection of Personal Information Act, 2013 (POPIA). Because the service does not require accounts and does not collect identifying personal information from you to function, the personal information we process is limited mainly to the technical request information described above and the image content you choose to upload. To the extent you have rights under POPIA or other applicable data protection law — such as access, correction, deletion, or objection — you may exercise them by contacting us at the email above, and we will respond within a reasonable time.</p>
+          <p>Your browser settings may let you control cookies, local storage, service worker caching and similar technologies. Clearing site data will remove the offline cache but will not affect images already stored on the backend.</p>
+
+          <h2 id="retention">Data retention</h2>
+          <p>Uploaded images are retained only for the duration you select (30 minutes, 1 hour, or 6 hours), after which they are deleted from primary storage on the cleanup schedule described above. The database record about each image is retained after the image bytes are deleted, for purposes such as operational record-keeping, abuse response, and verifying that deletion occurred. Technical request information held by our hosting provider is retained according to that provider's own retention practices.</p>
+
+          <h2 id="children">Children</h2>
+          <p>YORVIQUE is not directed at children, and we do not knowingly accept uploads from individuals under the age of 18. If you believe a minor has uploaded content to the service, please contact us so we can review and remove it.</p>
+
+          <h2 id="changes">Changes to this policy</h2>
+          <p>We may update this privacy policy as the service evolves or to reflect changes in law. When we do, we will update the "Last updated" date at the top of this page. Material changes will be reflected here before, or promptly after, they take effect.</p>
+
           <h2 id="contact">Contact</h2>
-          <p>If you have a privacy question, email <a href="mailto:websolutionssa.team@gmail.com"><strong>websolutionssa.team@gmail.com</strong></a>. We aim to respond within a reasonable time.</p>
+          <p>If you have a privacy question, want to request early deletion of an image, or want to exercise a data protection right, email <a href="mailto:websolutionssa.team@gmail.com"><strong>websolutionssa.team@gmail.com</strong></a>. We aim to respond within a reasonable time.</p>
         </article>
       </section>
     </main>
@@ -45,11 +100,11 @@
       <div class="container">
         <div class="footer-top">
           <a class="brand" href="/" aria-label="YORVIQUE home"><img class="brand-logo" src="/yorvique.png" alt="YORVIQUE logo" width="36" height="36"><span class="brand-name">YORVIQUE</span></a>
-          <nav class="footer-nav" aria-label="Footer navigation"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:websolutionssa.team@gmail.com">Contact</a></nav>
+          <nav class="footer-nav" aria-label="Footer navigation"><a href="/#ai-sharing">AI image sharing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:websolutionssa.team@gmail.com">Contact</a></nav>
         </div>
         <div class="footer-bottom">
           <p class="footer-credit">© <span data-year>2026</span> YORVIQUE. All rights reserved.<span class="footer-separator">|</span>developed by <a href="https://websolutionssa.pages.dev/" target="_blank" rel="noopener noreferrer">WebSolutionsSA</a></p>
-          <p>Share without the hassle.</p>
+          <p>Upload. Copy. Share.</p>
         </div>
       </div>
     </footer>

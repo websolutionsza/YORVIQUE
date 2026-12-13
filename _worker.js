@@ -514,7 +514,11 @@ async function serveCloudinaryImage(meta, request, env) {
     headers.set('Content-Range', upstream.headers.get('Content-Range'));
   }
   // Images are served INLINE so a direct link resolves to the actual image.
-  headers.set('Cache-Control', 'public, max-age=300, must-revalidate');
+  // max-age is kept SHORT (60s) on purpose: the 410 returned at expiry is
+  // no-store, but a browser/edge cache that fetched the image just before
+  // expiry could otherwise serve a stale copy for up to max-age after expiry.
+  // 60s bounds that residual window without removing caching entirely.
+  headers.set('Cache-Control', 'public, max-age=60, must-revalidate');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'SAMEORIGIN'); // allow embedding in AI tool iframes
   headers.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");

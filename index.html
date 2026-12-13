@@ -3,25 +3,28 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="YORVIQUE — Temporary image sharing, made simple. Upload an image, generate a link, send it wherever it needs to go. No account needed.">
+    <meta name="description" content="Upload an image to YORVIQUE, generate a direct image link, and share it with an AI assistant that supports retrieving external images. No account needed. Temporary links auto-expire.">
     <meta name="theme-color" content="#202638">
     <meta name="application-name" content="YORVIQUE">
     <meta name="apple-mobile-web-app-title" content="YORVIQUE">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="color-scheme" content="light">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://yorvique.pages.dev/">
 
     <!-- Open Graph / social sharing -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="YORVIQUE">
-    <meta property="og:title" content="YORVIQUE — Your images. Your links. Your way.">
-    <meta property="og:description" content="Share images without creating an account. Upload, generate a link and send it wherever it needs to go.">
+    <meta property="og:title" content="YORVIQUE — Let AI see your images. Just share a link.">
+    <meta property="og:description" content="Share images with AI using a link. Upload an image, generate a direct image URL, and send it to a compatible AI assistant — no direct upload required.">
+    <meta property="og:url" content="https://yorvique.pages.dev/">
     <meta property="og:image" content="/yorvique.png">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="YORVIQUE — Your images. Your links. Your way.">
-    <meta name="twitter:description" content="Temporary image sharing, made simple. No account needed.">
+    <meta name="twitter:title" content="YORVIQUE — Let AI see your images. Just share a link.">
+    <meta name="twitter:description" content="An AI image link generator. Upload, copy a direct image URL, and share it with a compatible AI assistant. Temporary links auto-expire.">
 
-    <title>YORVIQUE — Your images. Your links. Your way.</title>
+    <title>YORVIQUE — Share Images with AI Using a Direct Link</title>
 
     <!-- Favicon / icon references (resolved from /config/brand-config.js at runtime) -->
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -30,12 +33,32 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon-120x120.png">
-    <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon-152x152.png">
+    <link rel="apple-touch-icon" sizes="152x120" href="/apple-touch-icon-152x152.png">
     <link rel="apple-touch-icon" sizes="167x167" href="/apple-touch-icon-167x167.png">
     <link rel="mask-icon" href="/yorvique.png" color="#202638">
 
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.json">
+
+    <!-- Structured data: WebApplication -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "YORVIQUE",
+      "url": "https://yorvique.pages.dev/",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Any (web browser)",
+      "description": "Upload an image to YORVIQUE, generate a direct image link, and share it with a compatible AI assistant that can retrieve images from external URLs. Temporary links auto-expire.",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "featureList": [
+        "AI image link generator",
+        "Direct image URL for AI assistants",
+        "Temporary image sharing with auto-expiry",
+        "No account required"
+      ]
+    }
+    </script>
 
     <link rel="stylesheet" href="/assets/css/styles.css">
   </head>
@@ -50,10 +73,11 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         <nav class="primary-nav" aria-label="Primary navigation" data-nav>
+          <a href="#ai-sharing">AI image sharing</a>
           <a href="#how-it-works">How it works</a>
           <a href="#why-yorvique">Why YORVIQUE</a>
           <a href="/privacy">Privacy</a>
-          <a class="nav-cta" href="#drop">Share an image <span aria-hidden="true">↗</span></a>
+          <a class="nav-cta" href="#drop-zone">Share an image <span aria-hidden="true">↗</span></a>
         </nav>
         <div class="nav-actions">
         </div>
@@ -64,16 +88,17 @@
       <section class="hero" id="drop">
         <div class="container hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow">Temporary image sharing, made simple</p>
-            <h1>Your images.<br>Your <span>links.</span><br>Your way.</h1>
-            <p>Share images without creating an account. Upload, generate a link and send it wherever it needs to go — a chat, a social post, or a compatible AI tool when direct uploads aren't an option.</p>
+            <p class="eyebrow">AI-first image sharing</p>
+            <h1>Let AI see your images.<br>Just share a <span>link.</span></h1>
+            <p>Need an AI assistant to look at an image, but don't want to upload it directly into your conversation? Upload it to YORVIQUE, generate a direct image link, and share it with an AI assistant that supports retrieving external images.</p>
+            <p class="tagline">Upload. Copy. Share.</p>
             <div class="hero-actions">
               <a class="button button-primary" href="#drop-zone">Upload an image <span class="button-arrow" aria-hidden="true">↗</span></a>
-              <a class="button button-secondary" href="#how-it-works">See how it works</a>
+              <a class="button button-secondary" href="#ai-sharing">How it works with AI</a>
             </div>
             <div class="hero-footnote">
               <strong>Temporary by default.</strong>
-              <span>Choose how long your image stays live — 30 minutes, 1 hour or 6 hours. No accounts, no dashboards.</span>
+              <span>Choose how long your image stays live — 30 minutes, 1 hour or 6 hours. No accounts, no dashboards. You can use YORVIQUE even when you still have direct uploads available — you don't need to wait until you hit a limit.</span>
             </div>
           </div>
 
@@ -147,33 +172,104 @@
 
       <section class="trust-strip" aria-label="YORVIQUE highlights">
         <div class="container trust-inner">
-          <span class="trust-label">Temporary media sharing</span>
-          <div class="trust-items"><span><i></i>No account</span><span><i></i>Auto-expires</span><span><i></i>Share anywhere</span></div>
+          <span class="trust-label">AI-first image sharing</span>
+          <div class="trust-items"><span><i></i>Direct links for AI</span><span><i></i>Auto-expires</span><span><i></i>No account</span></div>
+        </div>
+      </section>
+
+      <!-- ===================== AI IMAGE-SHARING SECTION ===================== -->
+      <section class="section ai-section" id="ai-sharing">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker">Share images with AI using a link</p>
+            <h2>An alternative to direct AI image uploads.</h2>
+            <p class="section-intro">YORVIQUE turns an image into a direct link any compatible AI assistant can retrieve. It's built for the moment you'd rather not — or can't — attach an image directly to a conversation.</p>
+          </div>
+
+          <!-- Visual flow: UPLOAD → LINK → SHARE WITH AI → AI RETRIEVES IMAGE -->
+          <ol class="ai-flow" data-reveal aria-label="How an image reaches an AI assistant">
+            <li class="ai-flow-step">
+              <span class="ai-flow-num">1</span>
+              <span class="ai-flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3"/></svg></span>
+              <strong>Upload image</strong>
+              <span>Drop a JPG, PNG, WEBP or GIF onto YORVIQUE.</span>
+            </li>
+            <li class="ai-flow-step">
+              <span class="ai-flow-num">2</span>
+              <span class="ai-flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span>
+              <strong>Generate link</strong>
+              <span>YORVIQUE creates a direct image URL that resolves to the actual image.</span>
+            </li>
+            <li class="ai-flow-step">
+              <span class="ai-flow-num">3</span>
+              <span class="ai-flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+              <strong>Share with AI</strong>
+              <span>Paste the link into a compatible AI conversation or prompt.</span>
+            </li>
+            <li class="ai-flow-step">
+              <span class="ai-flow-num">4</span>
+              <span class="ai-flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/></svg></span>
+              <strong>AI retrieves image</strong>
+              <span>The assistant fetches the image from the URL and analyses it.</span>
+            </li>
+          </ol>
+
+          <div class="ai-explain">
+            <article class="ai-explain-card" data-reveal>
+              <h3>Why a direct upload isn't always convenient</h3>
+              <p>AI platforms limit how many images you can attach directly to a conversation, and those uploads count against a quota you may want to save. Some assistants accept only one or two attachments per turn; others restrict file size or type. When you'd rather not spend a direct upload, or the attachment won't go through, a link is a lighter alternative.</p>
+            </article>
+            <article class="ai-explain-card" data-reveal>
+              <h3>How YORVIQUE creates a direct image link</h3>
+              <p>You upload an image and choose how long it should stay live. YORVIQUE stores the image and returns a short, direct URL that resolves straight to the image bytes — not a preview page. The link works in any browser, and any system that can fetch a URL can reach the image while it is live.</p>
+            </article>
+            <article class="ai-explain-card" data-reveal>
+              <h3>Pasting the link into an AI conversation</h3>
+              <p>Copy the link from YORVIQUE and paste it into a prompt or chat where the receiving assistant accepts URLs. From your side it's no different to sharing a link with a person — the assistant either fetches it automatically or you ask it to look at the URL, depending on the platform.</p>
+            </article>
+            <article class="ai-explain-card" data-reveal>
+              <h3>How an AI assistant may retrieve the image</h3>
+              <p>If the assistant supports retrieving external images, it requests the URL you shared, downloads the image, and processes it under its own policies — the same as if it had fetched any public web image. The image is then available for description, analysis, comparison or visual assistance within that conversation.</p>
+            </article>
+            <article class="ai-explain-card" data-reveal>
+              <h3>Useful for screenshots, feedback and analysis</h3>
+              <p>This works well for screenshots an assistant needs to examine, website feedback, error messages, design references, photographs and other supported images. It's a practical alternative whenever a direct attachment is unavailable, awkward, or something you'd prefer to keep in reserve.</p>
+            </article>
+            <article class="ai-explain-card" data-reveal>
+              <h3>You don't have to wait for a limit</h3>
+              <p>You can use YORVIQUE even when your AI platform still has direct uploads available. Some people simply prefer sharing through a link, want a tidy record of what they shared, or need the same image reachable from more than one conversation. YORVIQUE is an option, not a last resort.</p>
+            </article>
+          </div>
+
+          <p class="ai-disclaimer" data-reveal>
+            <strong>Compatibility note.</strong>
+            AI image retrieval depends on the receiving platform's capabilities, external URL access permissions and other restrictions. Some AI assistants may not be able to retrieve images from external links. YORVIQUE does not bypass another platform's security restrictions, upload limits or usage policies — it simply hosts your image at a link you choose to share.
+          </p>
         </div>
       </section>
 
       <section class="section features-section" id="why-yorvique">
         <div class="container">
           <div class="section-head" data-reveal>
-            <p class="section-kicker">Images in, links out</p>
-            <h2>The useful bits.<br>None of the noise.</h2>
-            <p class="section-intro">Yorvique is built around one job: getting an image onto a shareable link as fast as possible, then quietly stepping out of the way.</p>
+            <p class="section-kicker">Why YORVIQUE</p>
+            <h2>Built for links AI assistants can fetch.</h2>
+            <p class="section-intro">YORVIQUE does one job well: turning an image into a direct, temporary link. The general image-sharing use case stays — it's just no longer the headline.</p>
           </div>
           <div class="feature-grid">
             <article class="feature-card" data-reveal>
-              <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5 19 6v5.3c0 4.2-2.4 7.5-7 9.2-4.6-1.7-7-5-7-9.2V6l7-2.5Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+              <div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></div>
+              <h3>Direct links, not preview pages</h3>
+              <p>The link resolves to the actual image, so a compatible AI assistant — or any system that fetches URLs — can retrieve it directly. No login wall, no interstitial.</p>
+            </article>
+            <article class="feature-card" data-reveal>
+              <div class="feature-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
               <h3>Temporary by default</h3>
-              <p>Pick 30 minutes, 1 hour or 6 hours. When the time is up, the link stops working and the image is deleted from storage.</p>
+              <p>Pick 30 minutes, 1 hour or 6 hours. When the time is up, the link stops working and the image is deleted from storage shortly after.</p>
             </article>
             <article class="feature-card" data-reveal>
-              <div class="feature-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7V5.5A2.5 2.5 0 0 1 10.5 3h3A2.5 2.5 0 0 1 16 5.5V7M5.5 7h13a1 1 0 0 1 1 1v10.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5.5 18.5V7ZM9 11v6M12 11v6M15 11v6"/></svg></div>
+              <div class="feature-icon navy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></div>
               <h3>No account needed</h3>
-              <p>No sign-up, no login, no dashboard to manage. Open the page, drop an image, get a link. That's the whole thing.</p>
-            </article>
-            <article class="feature-card" data-reveal>
-              <div class="feature-icon navy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
-              <h3>Works with AI tools</h3>
-              <p>When a chat assistant can't take a direct upload, send it a Yorvique link instead. Retrieval depends on the receiving platform's capabilities.</p>
+              <p>No sign-up, no login, no dashboard. Open the page, drop an image, get a link. General image sharing works the same way — fast and friction-free.</p>
             </article>
           </div>
         </div>
@@ -184,12 +280,12 @@
           <div class="section-head" data-reveal>
             <p class="section-kicker">How it works</p>
             <h2>Three small steps<br>to a link.</h2>
-            <p class="section-intro">The flow is intentionally familiar. You already know how to pick an image. Yorvique takes it from there.</p>
+            <p class="section-intro">The flow is intentionally familiar. You already know how to pick an image. YORVIQUE takes it from there — whether the destination is an AI assistant or a human.</p>
           </div>
           <div class="steps-grid">
             <article class="step" data-reveal><span class="step-number">01</span><h3>Choose an image</h3><p>Select a JPG, PNG, WEBP or GIF from your device, or share one in from another app where supported.</p></article>
             <article class="step" data-reveal><span class="step-number">02</span><h3>Pick how long</h3><p>Set 30 minutes, 1 hour or 6 hours. The countdown starts the moment the upload finishes.</p></article>
-            <article class="step" data-reveal><span class="step-number">03</span><h3>Share the link</h3><p>Copy it, or use your device's share sheet to send it to a chat, social post or compatible AI tool.</p></article>
+            <article class="step" data-reveal><span class="step-number">03</span><h3>Share the link</h3><p>Copy it, or use your device's share sheet to send it to a chat, an AI assistant, a social post, or anywhere a direct image URL is useful.</p></article>
           </div>
         </div>
       </section>
@@ -199,13 +295,13 @@
           <div class="split-visual" data-reveal aria-hidden="true">
             <div class="visual-window">
               <div class="visual-window-head"><span>yorvique / share</span><span class="window-dots"><i></i><i></i><i></i></span></div>
-              <div class="window-panel"><h4>Image link ready</h4><p>Sent to chat, social, or an AI tool.</p><div class="progress-line"><span></span></div><div class="window-file"><span>photo-2026.webp</span><b>Live · 30 min</b></div></div>
+              <div class="window-panel"><h4>Image link ready</h4><p>Sent to an AI assistant, a chat, or a social post.</p><div class="progress-line"><span></span></div><div class="window-file"><span>photo-2026.webp</span><b>Live · 30 min</b></div></div>
             </div>
           </div>
           <div class="split-copy" data-reveal>
             <p class="section-kicker">Made for the quick share</p>
             <h2>A link that opens straight to the image.</h2>
-            <p class="section-intro">Yorvique is for the screenshot you need to send now, the photo a friend asked for, and the image an AI tool needs to see — without the friction of uploads that won't go through.</p>
+            <p class="section-intro">YORVIQUE is for the screenshot an AI assistant needs to see, the photo a friend asked for, and the image a tool needs to fetch — without the friction of uploads that won't go through.</p>
             <div class="mini-points">
               <div class="mini-point"><span class="mini-point-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m6 12 4 4 8-8"/></svg></span><div><strong>Direct image links</strong><p>The link resolves to the actual image, not a preview page.</p></div></div>
               <div class="mini-point"><span class="mini-point-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m6 12 4 4 8-8"/></svg></span><div><strong>Native sharing</strong><p>Use your device's share sheet, or fall back to copy-link.</p></div></div>
@@ -223,7 +319,7 @@
       <section class="final-cta">
         <div class="container" data-reveal>
           <h2>Your next image, one link away.</h2>
-          <p>No account. No clutter. Just upload, share and move on.</p>
+          <p>No account. No clutter. Just upload, share the link, and let a compatible AI assistant — or anyone — see it.</p>
           <a class="button button-primary" href="#drop-zone" style="background: var(--navy); color: #fff;">Upload an image <span class="button-arrow" aria-hidden="true">↗</span></a>
         </div>
       </section>
@@ -237,6 +333,7 @@
             <span class="brand-name">YORVIQUE</span>
           </a>
           <nav class="footer-nav" aria-label="Footer navigation">
+            <a href="#ai-sharing">AI image sharing</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>
             <a href="mailto:websolutionssa.team@gmail.com">Contact</a>
@@ -244,7 +341,7 @@
         </div>
         <div class="footer-bottom">
           <p class="footer-credit">© <span data-year>2026</span> YORVIQUE. All rights reserved.<span class="footer-separator">|</span>developed by <a href="https://websolutionssa.pages.dev/" target="_blank" rel="noopener noreferrer">WebSolutionsSA</a></p>
-          <p>Temporary media sharing. Made simple.</p>
+          <p>Upload. Copy. Share.</p>
         </div>
       </div>
     </footer>
