@@ -1217,8 +1217,12 @@ img, svg { display: block; max-width: 100%; }
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px 20px 22px;
+  gap: 6px;
+  /* list-style:none on the <li> as well as the <ol> — belt-and-suspenders so no
+     browser can render a default "1." marker next to .ai-flow-num (the "1.1"
+     duplication). display:flex already prevents marker generation. */
+  list-style: none;
+  padding: 20px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--paper);
@@ -1240,15 +1244,8 @@ img, svg { display: block; max-width: 100%; }
   letter-spacing: 0.06em;
   color: var(--teal);
 }
-.ai-flow-icon {
-  width: 40px; height: 40px;
-  display: grid; place-items: center;
-  margin-bottom: 4px;
-  border-radius: 12px;
-  background: var(--lime-soft);
-  color: var(--navy);
-}
-.ai-flow-icon svg { width: 22px; height: 22px; }
+/* .ai-flow-icon removed — the flow steps are now compact numbered cards with
+   no illustrations, keeping the section clean and professional. */
 .ai-flow-step strong {
   font-family: 'Space Grotesk', sans-serif;
   font-size: 16px;
