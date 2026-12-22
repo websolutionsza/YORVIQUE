@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Turn images into shareable direct links for AI assistants. Share screenshots and pictures with compatible AI tools, even when you want an alternative to direct uploads.">
+    <meta name="description" content="Upload images, generate shareable links and share them with ChatGPT and compatible AI tools. Yorvique makes sharing images with AI simple and convenient.">
     <meta name="theme-color" content="#202638">
     <meta name="application-name" content="YORVIQUE">
     <meta name="apple-mobile-web-app-title" content="YORVIQUE">
@@ -16,15 +16,20 @@
     <!-- Open Graph / social sharing -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="YORVIQUE">
-    <meta property="og:title" content="YORVIQUE – Share Images with AI Using Direct Links">
-    <meta property="og:description" content="Turn images into shareable direct links for AI assistants. Share screenshots and pictures with compatible AI tools, even when you want an alternative to direct uploads.">
+    <meta property="og:title" content="Yorvique – Share Images with ChatGPT and AI Tools">
+    <meta property="og:description" content="Upload images, generate shareable links and share them with ChatGPT and compatible AI tools. Yorvique makes sharing images with AI simple and convenient.">
     <meta property="og:url" content="https://yorvique.pages.dev/">
-    <meta property="og:image" content="/yorvique.png">
+    <meta property="og:image" content="https://yorvique.pages.dev/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="YORVIQUE — Share images with AI using a simple link.">
+    <meta property="og:locale" content="en_GB">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="YORVIQUE – Share Images with AI Using Direct Links">
-    <meta name="twitter:description" content="Turn images into shareable direct links for AI assistants. Share screenshots and pictures with compatible AI tools, even when you want an alternative to direct uploads.">
+    <meta name="twitter:title" content="Yorvique – Share Images with ChatGPT and AI Tools">
+    <meta name="twitter:description" content="Upload images, generate shareable links and share them with ChatGPT and compatible AI tools. Yorvique makes sharing images with AI simple and convenient.">
+    <meta name="twitter:image" content="https://yorvique.pages.dev/og-image.png">
 
-    <title>YORVIQUE – Share Images with AI Using Direct Links</title>
+    <title>Yorvique – Share Images with ChatGPT and AI Tools</title>
 
     <!-- Favicon / icon references (resolved from /config/brand-config.js at runtime) -->
     <link rel="icon" href="/favicon.ico" sizes="any">
@@ -40,22 +45,59 @@
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.json">
 
-    <!-- Structured data: WebApplication -->
+    <!--
+      GOOGLE SEARCH CONSOLE VERIFICATION
+      The HTML-file method is already in place: googleeb5886c3fdaa9bfd.html sits
+      in the repo root and is served at
+      https://yorvique.pages.dev/googleeb5886c3fdaa9bfd.html
+      If you prefer the meta-tag method instead, paste the exact tag Search
+      Console gives you (the token below is a placeholder — do NOT publish it):
+      <meta name="google-site-verification" content="PASTE-TOKEN-FROM-SEARCH-CONSOLE">
+    -->
+
+    <!-- Structured data: Organization + WebSite + WebApplication -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "WebApplication",
-      "name": "YORVIQUE",
-      "url": "https://yorvique.pages.dev/",
-      "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "Any (web browser)",
-      "description": "Turn images into shareable direct links for AI assistants. Share screenshots and pictures with compatible AI tools, even when you want an alternative to direct uploads.",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-      "featureList": [
-        "AI image link generator",
-        "Direct image URL for AI assistants",
-        "Temporary image sharing with auto-expiry",
-        "No account required"
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://yorvique.pages.dev/#organization",
+          "name": "YORVIQUE",
+          "url": "https://yorvique.pages.dev/",
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "customer support",
+            "email": "websolutionssa.team@gmail.com",
+            "availableLanguage": ["English"]
+          }
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://yorvique.pages.dev/#website",
+          "name": "YORVIQUE",
+          "alternateName": "Yorvique",
+          "url": "https://yorvique.pages.dev/",
+          "publisher": { "@id": "https://yorvique.pages.dev/#organization" },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://yorvique.pages.dev/#app",
+          "name": "YORVIQUE",
+          "url": "https://yorvique.pages.dev/",
+          "applicationCategory": "UtilitiesApplication",
+          "operatingSystem": "Any (web browser)",
+          "description": "Upload images, generate shareable links and share them with ChatGPT and compatible AI tools. Yorvique makes sharing images with AI simple and convenient.",
+          "publisher": { "@id": "https://yorvique.pages.dev/#organization" },
+          "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+          "featureList": [
+            "AI image link generator",
+            "Direct image URL for AI assistants",
+            "Temporary image sharing with auto-expiry",
+            "No account required"
+          ]
+        }
       ]
     }
     </script>
@@ -76,6 +118,7 @@
           <a href="#ai-sharing">AI image sharing</a>
           <a href="#how-it-works">How it works</a>
           <a href="#why-yorvique">Why YORVIQUE</a>
+          <a href="/#guides">Guides</a>
           <a href="/privacy">Privacy</a>
           <a class="nav-cta" href="#drop-zone">Share an image <span aria-hidden="true">↗</span></a>
         </nav>
@@ -166,7 +209,13 @@
               <p class="drop-status" data-drop-status>Nothing uploaded yet.</p>
               <button class="drop-submit" type="button" data-drop-submit disabled>Make the link</button>
             </div>
+            <p class="upload-safety-short">Never upload personal, private or explicit content. Only upload images you have permission to share.</p>
           </div>
+        </div>
+        <div class="container">
+          <aside class="upload-safety" role="note" aria-label="Upload safety notice">
+            <strong>Please do not upload personal or sensitive information,</strong> private photographs, identity documents, financial information, explicit content or anything you would not want shared publicly. Only upload images you have the right to share. You are responsible for the content you upload and for ensuring that you have the necessary rights and permissions. If you share something sensitive or inappropriate, you may expose yourself or others to privacy, safety or legal risks.
+          </aside>
         </div>
       </section>
 
@@ -286,6 +335,44 @@
         </div>
       </section>
 
+      <!-- ===================== GUIDES / INTERNAL LINKING ===================== -->
+      <section class="section guides-section" id="guides">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker">Guides</p>
+            <h2>Get more from link sharing.</h2>
+            <p class="section-intro">Short, practical walkthroughs — how to share an image with ChatGPT, how AI tools retrieve links, and how to use Yorvique safely.</p>
+          </div>
+          <div class="guide-grid" data-reveal>
+            <a class="guide-card" href="/how-to-share-images-with-chatgpt.html">
+              <span class="guide-tag">Guide</span>
+              <h3>Share images with ChatGPT</h3>
+              <p>Upload, copy the link and paste it into a ChatGPT conversation — plus the compatibility limits to know.</p>
+            </a>
+            <a class="guide-card" href="/share-images-with-ai.html">
+              <span class="guide-tag">Guide</span>
+              <h3>Share images with AI tools</h3>
+              <p>Why image links are useful and how compatible AI assistants retrieve them.</p>
+            </a>
+            <a class="guide-card" href="/how-yorvique-works.html">
+              <span class="guide-tag">Guide</span>
+              <h3>How Yorvique works</h3>
+              <p>The complete journey: choose an image, upload it, get a link, share it, ask the AI.</p>
+            </a>
+            <a class="guide-card" href="/share-images-with-ai-links.html">
+              <span class="guide-tag">Guide</span>
+              <h3>When you can't upload directly</h3>
+              <p>Using a link instead of a direct upload — and what the receiving platform must support.</p>
+            </a>
+            <a class="guide-card" href="/yorvique-faq.html">
+              <span class="guide-tag">FAQ</span>
+              <h3>Frequently asked questions</h3>
+              <p>Cost, compatibility, link expiry, safety and responsible use — answered.</p>
+            </a>
+          </div>
+        </div>
+      </section>
+
       <section class="section split-section">
         <div class="container split-grid">
           <div class="split-visual" data-reveal aria-hidden="true">
@@ -335,6 +422,14 @@
             <a href="mailto:websolutionssa.team@gmail.com">Contact</a>
           </nav>
         </div>
+        <nav class="footer-guides" aria-label="Guides and help">
+          <span class="footer-guides-label">Guides</span>
+          <a href="/how-to-share-images-with-chatgpt.html">Share images with ChatGPT</a>
+          <a href="/share-images-with-ai.html">Share images with AI tools</a>
+          <a href="/how-yorvique-works.html">How Yorvique works</a>
+          <a href="/share-images-with-ai-links.html">AI links instead of uploads</a>
+          <a href="/yorvique-faq.html">FAQ</a>
+        </nav>
         <div class="footer-bottom">
           <p class="footer-credit">© <span data-year>2026</span> YORVIQUE. All rights reserved.<span class="footer-separator">|</span>developed by <a href="https://websolutionssa.pages.dev/" target="_blank" rel="noopener noreferrer">WebSolutionsSA</a></p>
           <p>Upload. Copy. Share.</p>
