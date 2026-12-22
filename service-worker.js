@@ -17,7 +17,7 @@
  * ============================================================================
  */
 
-const CACHE_VERSION = 'yorvique-v2';
+const CACHE_VERSION = 'yorvique-v3';
 const SHARE_TARGET_CACHE = 'yorvique-share-target';
 const SHARE_TARGET_KEY = 'shared-image';
 const PRECACHE_URLS = [

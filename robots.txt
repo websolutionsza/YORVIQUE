@@ -1,0 +1,34 @@
+# YORVIQUE — robots.txt
+# https://yorvique.pages.dev/
+#
+# NOTE: robots.txt is a crawl-directive file, NOT a security mechanism.
+# Uploaded images live at unguessable /i/<random-id> URLs that are never
+# listed or linked anywhere on this site, and every /i/ and /d/ response
+# sends an "X-Robots-Tag: noindex" header so search engines will not index
+# them even if an external page links to one. We deliberately do NOT
+# Disallow /i/ or /d/ here: a blocked URL can still appear in search results
+# without its content, while a crawled noindex URL is removed cleanly.
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_api/
+Disallow: /health
+Disallow: /share-target
+
+# Explicitly welcome the major crawlers (same rules as above).
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /_api/
+Disallow: /health
+Disallow: /share-target
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /_api/
+Disallow: /health
+Disallow: /share-target
+
+Sitemap: https://yorvique.pages.dev/sitemap.xml

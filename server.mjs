@@ -278,15 +278,18 @@ async function handleUpload(req, res) {
 // Returns 410 Gone the moment expiresAt has passed.
 // ---------------------------------------------------------------------------
 async function handleImage(id, res) {
+  // Parity with production _worker.js: every /i/ and /d/ response — success,
+  // 404 or 410 — carries X-Robots-Tag so image links are never indexed.
+  const NOIDX = { 'X-Robots-Tag': 'noindex, noarchive, noimageindex' };
   if (!id || !/^[A-Za-z0-9_-]{10,30}$/.test(id)) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...NOIDX });
     res.end('Not found.');
     return;
   }
   const binPath = path.join(uploadsDir, id + '.bin');
   const metaPath = path.join(uploadsDir, id + '.meta');
   if (!existsSync(binPath) || !existsSync(metaPath)) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...NOIDX });
     res.end('Image not found or expired.');
     return;
   }
@@ -294,14 +297,14 @@ async function handleImage(id, res) {
   try {
     meta = JSON.parse(await readFile(metaPath, 'utf8'));
   } catch (e) {
-    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', ...NOIDX });
     res.end('Metadata corrupted.');
     return;
   }
   // Expiration enforcement — immediate, before serving.
   const expiresAt = Number(meta.expiresAt || 0);
   if (expiresAt && Date.now() >= expiresAt) {
-    res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...NOIDX });
     res.end('This image link has expired.');
     return;
   }
@@ -318,6 +321,8 @@ async function handleImage(id, res) {
     'X-Frame-Options': 'SAMEORIGIN',
     'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
     'Referrer-Policy': 'no-referrer',
+    // Parity with production _worker.js: image links are never indexed.
+    'X-Robots-Tag': 'noindex, noarchive, noimageindex',
     'Content-Disposition': 'inline; filename="' + safeAscii + '"; filename*=UTF-8\'\'' + encoded
   });
   createReadStream(binPath).pipe(res);
