@@ -9,11 +9,11 @@ Users should never upload personal, private, sensitive or explicit material: any
 ## Main pages
 
 - [Home](https://yorvique.pages.dev/): the upload tool, an explanation of how AI image link sharing works, and the step-by-step flow.
-- [How to share images with ChatGPT using Yorvique](https://yorvique.pages.dev/how-to-share-images-with-chatgpt.html): a walkthrough — upload, copy the link, paste it into ChatGPT, and what compatibility limitations apply.
-- [How to share images with AI tools](https://yorvique.pages.dev/share-images-with-ai.html): why image links are useful, how they work, and practical examples.
-- [How Yorvique works](https://yorvique.pages.dev/how-yorvique-works.html): the complete user journey from selecting an image to asking an assistant to inspect it.
-- [Share images with AI when you cannot upload directly](https://yorvique.pages.dev/share-images-with-ai-links.html): using a link as an alternative to direct uploads, and what the receiving platform must support.
-- [Frequently asked questions](https://yorvique.pages.dev/yorvique-faq.html): what Yorvique is, whether it is free, compatibility, safety and more.
+- [How to share images with ChatGPT using Yorvique](https://yorvique.pages.dev/how-to-share-images-with-chatgpt): a walkthrough — upload, copy the link, paste it into ChatGPT, and what compatibility limitations apply.
+- [How to share images with AI tools](https://yorvique.pages.dev/share-images-with-ai): why image links are useful, how they work, and practical examples.
+- [How Yorvique works](https://yorvique.pages.dev/how-yorvique-works): the complete user journey from selecting an image to asking an assistant to inspect it.
+- [Share images with AI when you cannot upload directly](https://yorvique.pages.dev/share-images-with-ai-links): using a link as an alternative to direct uploads, and what the receiving platform must support.
+- [Frequently asked questions](https://yorvique.pages.dev/yorvique-faq): what Yorvique is, whether it is free, compatibility, safety and more.
 
 ## Policies
 

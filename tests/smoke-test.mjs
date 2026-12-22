@@ -296,6 +296,9 @@ if (uploadedId) {
     sres.status === 200 && xmlOk && stxt.includes('urlset'), 'status ' + sres.status);
   const urls = (stxt.match(/<loc>/g) || []).length;
   assert('sitemap.xml lists 8 URLs (home, 5 guides, privacy, terms)', urls === 8, 'found ' + urls);
+  assert('sitemap.xml uses clean extensionless URLs (platform canonical form)',
+    !/<loc>https:\/\/yorvique\.pages\.dev\/[a-z-]+\.html<\/loc>/.test(stxt),
+    'found .html URLs in sitemap');
 
   const lres = await fetchOk(BASE + '/llms.txt');
   const ltxt = await lres.text();
@@ -303,23 +306,28 @@ if (uploadedId) {
     lres.status === 200 && ltxt.includes('# YORVIQUE'), 'status ' + lres.status);
 }
 
-// 17. SEO content pages load and are indexable
+// 17. SEO content pages load and are indexable (clean URLs, as served by
+//     Cloudflare Pages; the .html variants redirect to these)
 {
   const pages = [
-    ['/how-to-share-images-with-chatgpt.html', 'How to Share Images with ChatGPT'],
-    ['/share-images-with-ai.html', 'How to Share Images with AI Tools'],
-    ['/how-yorvique-works.html', 'How Yorvique works'],
-    ['/share-images-with-ai-links.html', 'Share Images with AI When You Cannot Upload Directly'],
-    ['/yorvique-faq.html', 'Yorvique FAQ']
+    ['/how-to-share-images-with-chatgpt', 'How to Share Images with ChatGPT'],
+    ['/share-images-with-ai', 'How to Share Images with AI Tools'],
+    ['/how-yorvique-works', 'How Yorvique works'],
+    ['/share-images-with-ai-links', 'Share Images with AI When You Cannot Upload Directly'],
+    ['/yorvique-faq', 'Yorvique FAQ']
   ];
   for (const [route, marker] of pages) {
     const res = await fetchOk(BASE + route);
     const txt = await res.text();
     const hasMeta = txt.includes('name="description"') && txt.includes('rel="canonical"');
     const h1Count = (txt.match(/<h1/g) || []).length;
-    assert('GET ' + route + ' → 200, meta + canonical + exactly one H1',
-      res.status === 200 && txt.includes(marker) && hasMeta && h1Count === 1,
-      'status ' + res.status + ', h1s ' + h1Count);
+    const canonicalIsClean = txt.includes('rel="canonical" href="https://yorvique.pages.dev' + route + '"');
+    assert('GET ' + route + ' → 200, meta + clean canonical + exactly one H1',
+      res.status === 200 && txt.includes(marker) && hasMeta && h1Count === 1 && canonicalIsClean,
+      'status ' + res.status + ', h1s ' + h1Count + ', clean canonical ' + canonicalIsClean);
+    const htmlRes = await fetchOk(BASE + route + '.html');
+    assert('GET ' + route + '.html → 200 (redirected form still resolves)',
+      htmlRes.status === 200, 'status ' + htmlRes.status);
   }
 }
 

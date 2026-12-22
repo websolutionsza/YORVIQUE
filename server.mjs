@@ -420,6 +420,18 @@ const server = createServer(async (req, res) => {
     return sendFile(res, path.join(root, mapped));
   }
 
+  // Pretty-URL parity with Cloudflare Pages asset serving: production serves
+  // foo.html at /foo and 308-redirects /foo.html -> /foo. The dev server
+  // mirrors the "serve foo.html at /foo" half so local tests exercise the
+  // same URLs the crawlers will fetch.
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  if (cleanPath !== '/' && !path.extname(cleanPath)) {
+    const candidate = path.join(root, cleanPath) + '.html';
+    if (candidate.startsWith(root + path.sep) && existsSync(candidate)) {
+      return sendFile(res, candidate);
+    }
+  }
+
   // Static file
   const filename = safePath(pathname);
   if (filename) {

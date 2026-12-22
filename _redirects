@@ -1,0 +1,6 @@
+# YORVIQUE - Cloudflare Pages redirects.
+# The Google Search Console verification file must be reachable at its
+# exact URL WITHOUT a redirect (Pages pretty-URLs would 308 every
+# .html path). This 200-rewrite serves the file directly; everything
+# else keeps the platform default behaviour.
+/googleeb5886c3fdaa9bfd.html /googleeb5886c3fdaa9bfd 200
