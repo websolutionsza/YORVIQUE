@@ -61,9 +61,9 @@ console.log('---------------------------------------------------');
   assert('GET / → 200 and contains "YORVIQUE"',
     res.status === 200 && txt.includes('YORVIQUE'),
     'status ' + res.status + ', length ' + txt.length);
-  assert('Homepage headline is media-first ("Your images. Your links. Your way.")',
-    txt.includes('Your images') && txt.includes('Your way'), 'missing new headline');
-  assert('Homepage contains the upload card',
+  assert('Homepage headline is AI-first ("Let AI see your images")',
+    txt.includes('Let AI see your images') && txt.includes('link'), 'missing AI-first headline');
+  assert('Homepage has the upload card',
     txt.includes('data-dropzone') && txt.includes('data-drop-submit'),
     'missing drop-card selectors');
   assert('Homepage has the expiration picker',
@@ -212,6 +212,9 @@ if (uploadedId) {
   assert('GET /i/<id> sets X-Content-Type-Options: nosniff',
     (res.headers.get('x-content-type-options') || '').toLowerCase() === 'nosniff',
     'got: ' + res.headers.get('x-content-type-options'));
+  assert('GET /i/<id> sets X-Robots-Tag: noindex (SEO: uploads never indexed)',
+    /noindex/i.test(res.headers.get('x-robots-tag') || ''),
+    'got: ' + res.headers.get('x-robots-tag'));
 }
 
 // 10. Legacy /d/<id> alias still works
@@ -272,6 +275,60 @@ if (uploadedId) {
   const txt = await res.text();
   assert('GET /nonexistent → 404 with YORVIQUE-branded page',
     res.status === 404 && txt.includes('YORVIQUE'), 'status ' + res.status);
+}
+
+// 16. SEO endpoints: robots.txt, sitemap.xml, llms.txt
+{
+  const res = await fetchOk(BASE + '/robots.txt');
+  const txt = await res.text();
+  assert('GET /robots.txt → 200 and declares the sitemap',
+    res.status === 200 && txt.includes('Sitemap: https://yorvique.pages.dev/sitemap.xml'),
+    'status ' + res.status + ', sitemap line missing');
+  assert('robots.txt allows the homepage but blocks /api/',
+    txt.includes('Allow: /') && txt.includes('Disallow: /api/'),
+    'missing Allow/Disallow directives');
+
+  const sres = await fetchOk(BASE + '/sitemap.xml');
+  const stxt = await sres.text();
+  const xmlOk = stxt.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') &&
+                stxt.includes('<loc>https://yorvique.pages.dev/</loc>');
+  assert('GET /sitemap.xml → 200 and is a valid urlset listing the homepage',
+    sres.status === 200 && xmlOk && stxt.includes('urlset'), 'status ' + sres.status);
+  const urls = (stxt.match(/<loc>/g) || []).length;
+  assert('sitemap.xml lists 8 URLs (home, 5 guides, privacy, terms)', urls === 8, 'found ' + urls);
+
+  const lres = await fetchOk(BASE + '/llms.txt');
+  const ltxt = await lres.text();
+  assert('GET /llms.txt → 200 and describes YORVIQUE',
+    lres.status === 200 && ltxt.includes('# YORVIQUE'), 'status ' + lres.status);
+}
+
+// 17. SEO content pages load and are indexable
+{
+  const pages = [
+    ['/how-to-share-images-with-chatgpt.html', 'How to Share Images with ChatGPT'],
+    ['/share-images-with-ai.html', 'How to Share Images with AI Tools'],
+    ['/how-yorvique-works.html', 'How Yorvique works'],
+    ['/share-images-with-ai-links.html', 'Share Images with AI When You Cannot Upload Directly'],
+    ['/yorvique-faq.html', 'Yorvique FAQ']
+  ];
+  for (const [route, marker] of pages) {
+    const res = await fetchOk(BASE + route);
+    const txt = await res.text();
+    const hasMeta = txt.includes('name="description"') && txt.includes('rel="canonical"');
+    const h1Count = (txt.match(/<h1/g) || []).length;
+    assert('GET ' + route + ' → 200, meta + canonical + exactly one H1',
+      res.status === 200 && txt.includes(marker) && hasMeta && h1Count === 1,
+      'status ' + res.status + ', h1s ' + h1Count);
+  }
+}
+
+// 18. X-Robots-Tag also covers error paths (expired/unknown image links)
+{
+  const res = await fetchOk(BASE + '/i/this-id-does-not-exist-at-all');
+  const xr = res.headers && res.headers.get ? (res.headers.get('x-robots-tag') || '') : '';
+  assert('GET /i/<nonexistent> response carries X-Robots-Tag: noindex',
+    /noindex/i.test(xr), 'got: ' + xr);
 }
 
 console.log('---------------------------------------------------');

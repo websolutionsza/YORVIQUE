@@ -1348,3 +1348,193 @@ img, svg { display: block; max-width: 100%; }
     font-size: 16px;
   }
 }
+
+/* ============================================================================
+   SEO UPGRADE — SAFETY NOTICES, GUIDES SECTION, FOOTER GUIDES, CONTENT PAGES
+   (appended; reuses the existing palette tokens and component language)
+   ============================================================================ */
+
+/* --- Safety notice: short line inside the navy upload card ----------------- */
+.upload-safety-short {
+  margin: 14px 0 0;
+  padding: 0 2px;
+  color: #8FA0AC;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.upload-safety-short::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+/* --- Safety notice: full note directly under the upload interface ---------- */
+.upload-safety {
+  margin: 34px 0 0;
+  padding: 20px 26px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--lime);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: #4D5666;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.upload-safety strong { color: var(--navy); }
+
+/* --- Homepage guides section ------------------------------------------------ */
+.guides-section { padding-top: 110px; }
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 46px;
+}
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+.guide-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-small);
+  border-color: var(--teal);
+}
+.guide-tag {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--lime-soft);
+  color: var(--teal-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.guide-card h3 {
+  margin: 2px 0 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.guide-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+
+/* --- Footer guides row ------------------------------------------------------- */
+.footer-guides {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 16px 0 2px;
+  font-size: 12px;
+}
+.footer-guides-label {
+  color: #5E6B7A;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.footer-guides a { color: #8FA0AC; transition: color 160ms ease; }
+.footer-guides a:hover { color: #fff; text-decoration: underline; }
+
+/* --- Content pages (guides + FAQ) share the legal layout ------------------- */
+.legal-content h3 {
+  margin: 26px 0 10px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.legal-content h3 + p { margin-top: 0; }
+.legal-content ol { padding-left: 22px; margin: 0 0 20px; }
+.legal-content ol li { margin: 6px 0; }
+
+/* Numbered journey list (how-yorvique-works) */
+.journey {
+  counter-reset: journey;
+  list-style: none;
+  padding: 0;
+  margin: 26px 0 24px;
+}
+.journey li {
+  counter-increment: journey;
+  position: relative;
+  padding: 0 0 20px 58px;
+  margin: 0;
+}
+.journey li::before {
+  content: counter(journey);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--lime-soft);
+  color: var(--teal-deep);
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+.journey strong { display: block; margin-bottom: 4px; color: var(--navy); }
+
+/* Tip / warning cards inside content pages */
+.tip-card {
+  margin: 0 0 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--teal);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: #4D5666;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.tip-card.warning { border-left-color: var(--lime); }
+.tip-card strong { color: var(--navy); }
+
+/* Bottom CTA card on content pages */
+.guide-cta {
+  margin-top: 54px;
+  padding: 30px 30px 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  text-align: left;
+}
+.guide-cta h2 { margin: 0 0 10px; }
+.guide-cta p { margin: 0 0 20px; }
+.guide-cta .button { display: inline-flex; }
+
+/* FAQ items */
+.faq-item { border-top: 1px solid var(--line-soft); padding: 22px 0; }
+.faq-item:first-of-type { border-top: 0; }
+.faq-item h3 { margin: 0 0 10px; }
+.faq-item p { margin: 0; }
+
+/* --- Responsive: new components --------------------------------------------- */
+@media (max-width: 960px) {
+  .guide-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 640px) {
+  .guide-grid { grid-template-columns: 1fr; }
+  .upload-safety { padding: 16px 18px; margin-top: 26px; }
+  .journey li { padding-left: 48px; }
+  .journey li::before { width: 34px; height: 34px; }
+  .footer-guides { gap: 8px 16px; }
+}
