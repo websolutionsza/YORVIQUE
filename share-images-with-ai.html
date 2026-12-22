@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Why image links are a practical way to share pictures with AI assistants: how direct links work, how compatible tools retrieve them, real-world examples, and the limitations to expect.">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://yorvique.pages.dev/share-images-with-ai.html">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="YORVIQUE">
+    <meta property="og:title" content="How to Share Images with AI Tools Using a Link">
+    <meta property="og:description" content="How direct image links work, how compatible AI assistants retrieve them, practical examples, and the limitations you should know about.">
+    <meta property="og:url" content="https://yorvique.pages.dev/share-images-with-ai.html">
+    <meta property="og:image" content="https://yorvique.pages.dev/og-image.png">
+    <meta property="og:image:alt" content="YORVIQUE — Share images with AI using a simple link.">
+    <meta property="og:locale" content="en_GB">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="How to Share Images with AI Tools Using a Link">
+    <meta name="twitter:description" content="How direct image links work, how compatible AI assistants retrieve them, practical examples, and the limitations you should know about.">
+    <meta name="twitter:image" content="https://yorvique.pages.dev/og-image.png">
+    <title>How to Share Images with AI Tools Using a Link | YORVIQUE</title>
+
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.json">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "How to Share Images with AI Tools Using a Link",
+      "description": "Why image links are a practical way to share pictures with AI assistants: how direct links work, how compatible tools retrieve them, real-world examples, and the limitations to expect.",
+      "image": "https://yorvique.pages.dev/og-image.png",
+      "mainEntityOfPage": "https://yorvique.pages.dev/share-images-with-ai.html",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-22",
+      "inLanguage": "en",
+      "author": { "@type": "Organization", "name": "YORVIQUE", "url": "https://yorvique.pages.dev/" },
+      "publisher": {
+        "@type": "Organization",
+        "name": "YORVIQUE",
+        "url": "https://yorvique.pages.dev/",
+        "logo": { "@type": "ImageObject", "url": "https://yorvique.pages.dev/og-image.png" }
+      }
+    }
+    </script>
+
+    <link rel="stylesheet" href="/assets/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header"><div class="container header-inner"><a class="brand" href="/" aria-label="YORVIQUE home"><img class="brand-logo" src="/yorvique.png" alt="YORVIQUE logo" width="36" height="36"><span class="brand-name">YORVIQUE</span></a><button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" data-menu-toggle><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><nav class="primary-nav" aria-label="Primary navigation" data-nav><a href="/#ai-sharing">AI image sharing</a><a href="/#how-it-works">How it works</a><a href="/#guides">Guides</a><a href="/privacy">Privacy</a><a class="nav-cta" href="/#drop-zone">Share an image <span aria-hidden="true">↗</span></a></nav><div class="nav-actions"></div></div></header>
+    <main>
+      <section class="legal-hero"><div class="container"><p class="eyebrow">Guide · AI tools</p><h1>How to share images with AI tools using a link.</h1><p>Most people know how to attach a picture to a chat. Far fewer know that a plain URL can do the same job — often more conveniently. This guide explains why image links are useful with AI assistants, what happens technically when a tool retrieves one, and where the approach reaches its limits.</p></div></section>
+      <section class="legal-layout container">
+        <aside class="legal-aside"><p>On this page</p><a href="#why-links">Why links are useful</a><a href="#how-it-works">How an image link works</a><a href="#retrieval">How an AI retrieves it</a><a href="#examples">Practical examples</a><a href="#limits">Limitations</a><a href="#getting-started">Getting started</a></aside>
+        <article class="legal-content">
+          <p><strong>Last updated: December 22, 2026 · 5 minutes to read</strong></p>
+
+          <h2 id="why-links">Why share an image through a link?</h2>
+          <p>Direct attachments are not always available. AI platforms commonly cap the number of images you may attach to a conversation, apply file-size ceilings, reject certain formats, or make the attachment flow clumsy on mobile. Sometimes you simply want to keep your attachment allowance for later, or you need the same image reachable from two different conversations — something an attachment can't easily do.</p>
+          <p>A link sidesteps the attachment flow entirely. The image lives at a web address; you paste that address into the conversation like any other piece of text. Nothing about the receiving platform's attachment UI matters, because you are not using it. And because the link is ordinary text, it can travel through notes, emails, chat apps and prompts without degradation.</p>
+
+          <h2 id="how-it-works">How an image link actually works</h2>
+          <p>A Yorvique link points straight at the image bytes. When you upload a picture, it is stored by a media-hosting service and a short URL is issued — something like <code>yorvique.pages.dev/i/…</code>. Opening that URL in a browser shows the image itself, not a webpage with a preview, a login wall or an interstitial. This distinction matters: tools that fetch URLs typically expect to receive content directly, and a direct image URL is the simplest possible form of that.</p>
+          <p>Every link is temporary. You choose 30 minutes, 1 hour or 6 hours when you upload; after that the URL stops resolving and the stored image is deleted from primary storage on a regular cleanup schedule. Nothing is permanent, nothing needs an account, and nothing sits in a dashboard waiting to be managed.</p>
+
+          <h2 id="retrieval">How a compatible AI assistant retrieves the image</h2>
+          <p>When a capable assistant sees a URL in a prompt, it can request that address, receive the image, and process it under its own policies — exactly as it would treat any public web image it is allowed to fetch. From there the image becomes ordinary input: it can be described, analysed, compared, transcribed or used as the basis for further answers in that conversation.</p>
+          <p>The key word is <em>capable</em>. Retrieval is a feature the receiving platform must offer and permit. Some assistants fetch URLs automatically; others need you to ask them to look at the link; some cannot fetch external images at all, or only do so in particular modes. Yorvique simply makes the image reachable — the retrieval decision belongs to the tool on the other end.</p>
+
+          <h2 id="examples">Practical examples</h2>
+          <ul>
+            <li><strong>Screenshot troubleshooting.</strong> A full-screen capture of an error, a stack trace or a misbehaving settings page is usually too big or too awkward to attach cleanly. A link lets the assistant read the exact pixels.</li>
+            <li><strong>Design and layout feedback.</strong> Share a mock-up with an assistant and ask for accessibility, hierarchy or colour-contrast observations before you commit changes.</li>
+            <li><strong>Charts and tables.</strong> Ask a tool to extract the numbers from a chart screenshot or sanity-check a table you are about to publish.</li>
+            <li><strong>Photos for description or identification.</strong> Plant, landmark, pet breed, second-hand item — anything where a visual answer helps.</li>
+            <li><strong>Homework and documents.</strong> A photo of a handwritten equation or a whiteboard can be shared by link for a step-by-step explanation.</li>
+          </ul>
+
+          <h2 id="limits">Limitations to keep in mind</h2>
+          <ul>
+            <li><strong>Retrieval is optional on the receiving end.</strong> A platform may not support external image fetching, may restrict it to certain modes or plans, or may change its behaviour at any time. Always have the platform's own upload feature as your fallback.</li>
+            <li><strong>Links are public to whoever holds them.</strong> There is no authentication on a Yorvique URL. Share only with parties you trust, and never upload anything personal, private or explicit.</li>
+            <li><strong>Expiry is by design.</strong> After the chosen duration the image is gone. If a conversation will span days, re-share a fresh link when you return to it.</li>
+            <li><strong>Third-party copies are third-party.</strong> Once a platform retrieves an image, its handling of that copy is governed by its own policies — expiry here does not reach into their systems.</li>
+          </ul>
+
+          <h2 id="getting-started">Getting started</h2>
+          <p>The whole flow takes under a minute: <a href="/#drop-zone">upload an image</a> on the homepage, copy the generated link, paste it into your AI conversation and ask the assistant to inspect it. For a worked example aimed at one specific assistant, read <a href="/how-to-share-images-with-chatgpt.html">how to share images with ChatGPT using Yorvique</a>; for the full user journey, see <a href="/how-yorvique-works.html">how Yorvique works</a>; and if you are weighing this against direct uploads, <a href="/share-images-with-ai-links.html">share images with AI when you cannot upload directly</a> covers that decision in detail. Common questions — pricing, compatibility, safety — are collected in the <a href="/yorvique-faq.html">Yorvique FAQ</a>.</p>
+
+          <div class="guide-cta">
+            <h2>Try it with your next screenshot</h2>
+            <p>Upload, copy the link, paste it into your AI tool of choice — and keep your direct uploads for when you truly need them.</p>
+            <a class="button button-primary" href="/#drop-zone">Upload an image <span class="button-arrow" aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-top">
+          <a class="brand" href="/" aria-label="YORVIQUE home"><img class="brand-logo" src="/yorvique.png" alt="YORVIQUE logo" width="36" height="36"><span class="brand-name">YORVIQUE</span></a>
+          <nav class="footer-nav" aria-label="Footer navigation"><a href="/#ai-sharing">AI image sharing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:websolutionssa.team@gmail.com">Contact</a></nav>
+        </div>
+        <nav class="footer-guides" aria-label="Guides and help"><span class="footer-guides-label">Guides</span><a href="/how-to-share-images-with-chatgpt.html">Share images with ChatGPT</a><a href="/share-images-with-ai.html">Share images with AI tools</a><a href="/how-yorvique-works.html">How Yorvique works</a><a href="/share-images-with-ai-links.html">AI links instead of uploads</a><a href="/yorvique-faq.html">FAQ</a></nav>
+        <div class="footer-bottom">
+          <p class="footer-credit">© <span data-year>2026</span> YORVIQUE. All rights reserved.<span class="footer-separator">|</span>developed by <a href="https://websolutionssa.pages.dev/" target="_blank" rel="noopener noreferrer">WebSolutionsSA</a></p>
+          <p>Upload. Copy. Share.</p>
+        </div>
+      </div>
+    </footer>
+    <div class="toast" role="status" aria-live="polite" data-toast></div>
+    <script src="/config/brand-config.js" defer></script>
+    <script src="/assets/js/app.js" defer></script>
+  </body>
+</html>

@@ -586,6 +586,32 @@ async function handleCleanup(request, env) {
 }
 
 // ---------------------------------------------------------------------------
+// Additive SEO guard: responses from the image endpoints (/i/, /d/) must
+// never be indexed by search engines. Individual image URLs are private,
+// unguessable and never listed anywhere on the site; this header tells any
+// crawler that does encounter a link (e.g. shared on a public page) not to
+// index it. It does not affect legitimate link access in any way.
+// ---------------------------------------------------------------------------
+async function withNoImageIndex(responsePromise) {
+  let resp;
+  try {
+    resp = await responsePromise;
+  } catch (e) {
+    throw e;
+  }
+  try {
+    resp.headers.set('X-Robots-Tag', 'noindex, noarchive, noimageindex');
+    return resp;
+  } catch (e) {
+    // Immutable headers (defensive fallback): rebuild the response with the
+    // header added. The body stream is passed through untouched.
+    const h = new Headers(resp.headers);
+    h.set('X-Robots-Tag', 'noindex, noarchive, noimageindex');
+    return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Top-level fetch handler
 // ---------------------------------------------------------------------------
 export default {
@@ -622,13 +648,14 @@ export default {
     if (path.startsWith('/api/meta/')) {
       return handleMeta(path.slice('/api/meta/'.length), request, env);
     }
-    // Primary image link
+    // Primary image link — wrapped so every response (200/206, 410, 404, 503)
+    // carries an X-Robots-Tag noindex header (see withNoImageIndex above).
     if (path.startsWith('/i/')) {
-      return handleImage(path.slice(3), request, env);
+      return withNoImageIndex(handleImage(path.slice(3), request, env));
     }
-    // Legacy download alias (same handler)
+    // Legacy download alias (same handler, same noindex guarantee)
     if (path.startsWith('/d/')) {
-      return handleImage(path.slice(3), request, env);
+      return withNoImageIndex(handleImage(path.slice(3), request, env));
     }
     // Secret-protected cleanup endpoint for the cron Worker
     if (path === '/_api/cleanup') {
