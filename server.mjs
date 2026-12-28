@@ -67,11 +67,14 @@ const mimeTypes = {
 };
 
 // The only image types this platform accepts. Validated by magic bytes.
+// NOTE: for WEBP the "RIFF" header is followed by a 4-byte size field, so the
+// real "WEBP" marker sits at bytes 8-11. Those 4 size bytes are wildcards
+// (null) so a genuine RIFF/WEBP file matches while forged headers do not.
 const ALLOWED_IMAGE_TYPES = {
   'image/jpeg': { ext: 'jpg',  sniff: [0xFF, 0xD8, 0xFF] },
   'image/png':  { ext: 'png',  sniff: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] },
   'image/gif':  { ext: 'gif',  sniff: [0x47, 0x49, 0x46, 0x38] },
-  'image/webp': { ext: 'webp', sniff: [0x52, 0x49, 0x46, 0x46, 0x57, 0x45, 0x42, 0x50] }
+  'image/webp': { ext: 'webp', sniff: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50] }
 };
 
 // Expiration options (seconds).
@@ -110,6 +113,7 @@ function sniffImageType(buf) {
   for (const [mime, info] of Object.entries(ALLOWED_IMAGE_TYPES)) {
     let ok = true;
     for (let i = 0; i < info.sniff.length; i++) {
+      if (info.sniff[i] === null) continue; // wildcard byte (WEBP RIFF size field)
       if (head[i] !== info.sniff[i]) { ok = false; break; }
     }
     if (ok) return { mime, ext: info.ext };

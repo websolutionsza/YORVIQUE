@@ -6,6 +6,7 @@
  *    - Brand asset resolution (favicon, logo, etc.) from brand-config.js
  *    - Mobile menu toggle + reveal-on-scroll animations
  *    - Drag-and-drop and file-picker upload
+ *    - Client-side watermarking (HTML5 Canvas) applied before upload
  *    - Real upload progress via XMLHttpRequest (when supported by the server)
  *    - Shareable link display, copy-to-clipboard, open, reset
  *    - Service worker registration (PWA)
@@ -141,6 +142,233 @@
     }, 2500);
   }
 
+
+  // --------------------------------------------------------------------------
+  // 3. Client-side watermarking (HTML5 Canvas — vanilla, no libraries)
+  // ----------------------------------------------------------------------------
+  //  Before an image is uploaded it is re-drawn onto an offscreen canvas and
+  //  the YORVIQUE watermark is stamped into the bottom-right corner:
+  //    - Animated GIFs are NEVER watermarked (a canvas re-encode would flatten
+  //      the animation into one static frame) — GIFs upload untouched, as-is.
+  //    - JPG / PNG / WEBP are drawn at their FULL original dimensions, the
+  //      watermark is scaled to ~13% of the image width (clamped to a clean
+  //      minimum/maximum, aspect ratio preserved) and drawn into the
+  //      bottom-right corner with subtle opacity, then the canvas is exported
+  //      back to a File of the SAME type as the original (fallback: WEBP at
+  //      0.92 quality) and handed to the existing upload logic.
+  //    - The watermark is loaded with crossOrigin = "anonymous" so the canvas
+  //      never becomes tainted and toBlob() can export it. Its built-in alpha
+  //      channel is normalised once (the asset ships pre-dimmed), so
+  //      WATERMARK_OPACITY below is the true, effective drawn opacity.
+  //    - If ANY step fails (watermark unreachable, CORS problem, image too
+  //      large for the browser canvas, re-encode problem, ...), the ORIGINAL
+  //      unwatermarked file is uploaded instead — watermarking can never
+  //      block, break or fail an upload.
+  //  NOTE: the storage backend applies no watermark transformations of its
+  //  own (the signed upload payload carries public_id/timestamp only), so an
+  //  image can never be double-watermarked downstream.
+  // --------------------------------------------------------------------------
+  const WATERMARK_SOURCES = [
+    // Primary: same-origin copy shipped with the site (no CORS dependency).
+    '/YORVIQUE-watermark.webp',
+    // Fallback: the original asset URL on GitHub.
+    'https://raw.githubusercontent.com/websolutionsza/YORVIQUE/refs/heads/main/YORVIQUE-watermark.webp'
+  ];
+  const WATERMARK_RELATIVE_WIDTH = 0.13; // ~13% of the image width
+  const WATERMARK_MIN_WIDTH = 64;        // px — stays legible on small screenshots
+  const WATERMARK_MAX_WIDTH = 400;       // px — stays subtle on large photos
+  const WATERMARK_OPACITY = 0.55;        // brands the image without obscuring detail
+  const WATERMARK_REENCODE_QUALITY = 0.92;
+
+  let _watermarkPromise = null;
+
+  // Load the watermark once per page visit. Resolves with the loaded <img>,
+  // or null when every source failed. A failed result is forgotten so the
+  // next upload automatically retries the network.
+  function loadWatermarkImage() {
+    if (_watermarkPromise) return _watermarkPromise;
+    const attemptLoad = new Promise(function (resolve) {
+      let attempt = 0;
+      function tryNext() {
+        if (attempt >= WATERMARK_SOURCES.length) { resolve(null); return; }
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) { resolve(prepareWatermark(img)); }
+          else { tryNext(); }
+        };
+        img.onerror = function () { tryNext(); };
+        img.src = WATERMARK_SOURCES[attempt++];
+      }
+      tryNext();
+    });
+    _watermarkPromise = attemptLoad;
+    attemptLoad.then(function (wm) {
+      if (!wm) _watermarkPromise = null;
+    });
+    return _watermarkPromise;
+  }
+
+  // Normalise the watermark's alpha channel once, on its own offscreen canvas.
+  // The shipped asset carries a baked-in dimming (its strongest pixel is only
+  // ~39% opaque), which would stack with WATERMARK_OPACITY and render the
+  // mark almost invisible. Scaling every alpha value up by the same factor
+  // removes the baked-in dimming while keeping the anti-aliased edge profile,
+  // so WATERMARK_OPACITY alone controls the effective drawn opacity.
+  // Returns the prepared canvas, or the raw image if anything goes wrong
+  // (e.g. tainted canvas) — the mark may look fainter, but upload still works.
+  function prepareWatermark(img) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const cx = c.getContext('2d');
+      if (!cx) return img;
+      cx.drawImage(img, 0, 0);
+      const data = cx.getImageData(0, 0, c.width, c.height);
+      const px = data.data;
+      let maxAlpha = 0;
+      for (let i = 3; i < px.length; i += 4) {
+        if (px[i] > maxAlpha) maxAlpha = px[i];
+      }
+      if (maxAlpha <= 0 || maxAlpha >= 255) return c; // nothing to normalise
+      const scale = 255 / maxAlpha;
+      for (let i = 3; i < px.length; i += 4) {
+        px[i] = Math.min(255, Math.round(px[i] * scale));
+      }
+      cx.putImageData(data, 0, 0);
+      return c;
+    } catch (e) {
+      return img;
+    }
+  }
+
+  // Decode the selected file into a drawable image. An <img> element is used
+  // (rather than createImageBitmap) because modern browsers honour EXIF
+  // orientation when drawing <img> to canvas, so phone photos keep their
+  // correct rotation through the watermark re-encode.
+  function decodeImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) resolve(img);
+        else reject(new Error('Empty image'));
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not decode image'));
+      };
+      img.src = url;
+    });
+  }
+
+  // Draw the source image at full size, then stamp the watermark into the
+  // bottom-right corner. Returns the canvas, or null when watermarking should
+  // be skipped (very small images, or a browser that clamped the canvas for a
+  // huge photo) — in those cases the caller uploads the original file.
+  function drawWatermarked(sourceImg, watermarkImg) {
+    const w = sourceImg.naturalWidth;
+    const h = sourceImg.naturalHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    // If the browser silently clamped the canvas (image beyond its maximum
+    // canvas area), bail out — never upload an accidentally resized image.
+    if (canvas.width !== w || canvas.height !== h) return null;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(sourceImg, 0, 0, w, h);
+
+    // Watermark geometry: proportional to image width, clamped, aspect kept.
+    let wmW = w * WATERMARK_RELATIVE_WIDTH;
+    wmW = Math.max(WATERMARK_MIN_WIDTH, Math.min(WATERMARK_MAX_WIDTH, wmW));
+    if (wmW > w * 0.6) wmW = w * 0.6; // never overwhelm a very small image
+    const wmRatio = (watermarkImg.naturalHeight || watermarkImg.height) /
+                    (watermarkImg.naturalWidth || watermarkImg.width);
+    wmW = Math.round(wmW);
+    const wmH = Math.round(wmW * wmRatio);
+    const pad = Math.max(10, Math.round(wmW * 0.08));
+    // No room for a padded watermark on this image — skip it.
+    if (wmW <= 0 || wmH <= 0 || wmW + pad * 2 > w || wmH + pad * 2 > h) return null;
+
+    ctx.save();
+    ctx.globalAlpha = WATERMARK_OPACITY;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(watermarkImg, w - wmW - pad, h - wmH - pad, wmW, wmH);
+    ctx.restore();
+    return canvas;
+  }
+
+  // Export the canvas as a File of the SAME type as the original upload.
+  // Some browsers cannot encode every requested type and silently fall back
+  // to PNG — the filename extension is corrected to match the real bytes so
+  // the server-side validation always sees a consistent file.
+  function exportWatermarkedFile(canvas, originalFile) {
+    return new Promise(function (resolve) {
+      if (!canvas.toBlob) { resolve(originalFile); return; }
+      const requestedType = (originalFile.type || '').toLowerCase();
+      canvas.toBlob(function (blob) {
+        if (!blob) { resolve(originalFile); return; }
+        const actualType = (blob.type || requestedType).toLowerCase();
+        const ext = actualType === 'image/jpeg' ? '.jpg'
+                  : actualType === 'image/png'  ? '.png'
+                  : actualType === 'image/webp' ? '.webp'
+                  : '';
+        let name = originalFile.name || 'image';
+        if (ext) {
+          name = (name.replace(/\.[^./\\]+$/, '') || 'image') + ext;
+        }
+        let stamped = null;
+        try {
+          stamped = new File([blob], name, { type: actualType });
+        } catch (e) {
+          blob.name = name; // ancient browsers: a Blob still uploads fine
+          stamped = blob;
+        }
+        if (stamped.size > MAX_FILE_SIZE) {
+          // Re-encoding inflated the file past the size cap — original wins
+          // (it already passed the size check when it was selected).
+          console.warn('YORVIQUE: watermarked image exceeded the size cap — uploading the original image.');
+          resolve(originalFile);
+          return;
+        }
+        resolve(stamped);
+      }, requestedType, WATERMARK_REENCODE_QUALITY);
+    });
+  }
+
+  // Main entry: resolves with the file that should be uploaded — the
+  // watermarked re-encode, or the ORIGINAL file whenever watermarking is
+  // skipped or fails for any reason.
+  function prepareFileForUpload(file) {
+    const declaredType = (file.type || '').toLowerCase();
+    // Animated GIFs upload as-is so the animation is never flattened.
+    if (declaredType === 'image/gif') return Promise.resolve(file);
+    return Promise.all([decodeImageFile(file), loadWatermarkImage()])
+      .then(function (results) {
+        const sourceImg = results[0];
+        const watermarkImg = results[1];
+        if (!watermarkImg) {
+          console.warn('YORVIQUE: watermark image could not be loaded — uploading the original image.');
+          return file;
+        }
+        try {
+          const canvas = drawWatermarked(sourceImg, watermarkImg);
+          if (!canvas) return file;
+          return exportWatermarkedFile(canvas, file);
+        } catch (err) {
+          console.warn('YORVIQUE: watermarking failed — uploading the original image.', err);
+          return file;
+        }
+      })
+      .catch(function (err) {
+        console.warn('YORVIQUE: watermarking failed — uploading the original image.', err);
+        return file;
+      });
+  }
 
   // --------------------------------------------------------------------------
   // 4. Upload
@@ -283,9 +511,19 @@
     }
 
     // --- Upload submission ---
+    // The selected image is watermarked client-side (see section 3) BEFORE
+    // the existing upload runs. If watermarking fails for any reason, the
+    // original file is handed to startUpload instead — the upload itself is
+    // unchanged and can never fail because of the watermark pass.
     submitBtn.addEventListener('click', function () {
       if (!selectedFile) return;
-      startUpload(selectedFile);
+      const originalFile = selectedFile;
+      submitBtn.disabled = true;
+      dropzone.classList.add('is-uploading');
+      setStatus('Preparing image…', '');
+      prepareFileForUpload(originalFile)
+        .then(function (prepared) { startUpload(prepared); })
+        .catch(function () { startUpload(originalFile); });
     });
 
     function startUpload(file) {

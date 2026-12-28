@@ -17,7 +17,7 @@
  * ============================================================================
  */
 
-const CACHE_VERSION = 'yorvique-v3';
+const CACHE_VERSION = 'yorvique-v4';
 const SHARE_TARGET_CACHE = 'yorvique-share-target';
 const SHARE_TARGET_KEY = 'shared-image';
 const PRECACHE_URLS = [
@@ -33,6 +33,7 @@ const PRECACHE_URLS = [
   '/config/brand-config.js',
   '/manifest.json',
   '/yorvique.png',
+  '/YORVIQUE-watermark.webp',
   '/favicon.ico',
   '/favicon-16x16.png',
   '/favicon-32x32.png',
